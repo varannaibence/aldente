@@ -1,0 +1,91 @@
+# aldente
+
+Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw (no stubs, no gamed checks).
+
+A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
+
+Nine skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+
+```text
+request -> aldente route (TINY | NORMAL | LARGE)
+        -> Spec -> Prove (failing test) -> Build -> aldente ci -> Review (fresh agent) -> UI (real browser) -> Done
+                                                       |
+                         guard (cheats, bloat) + lint + typecheck + tests, fail-fast, GATE lines
+```
+
+## Skills
+
+| Skill | What it does |
+|---|---|
+| `aldente` | the core rules and the size-routed stages |
+| `aldente-design` | seams, types, registries, API contracts a weaker agent extends safely |
+| `aldente-product` | domain-expert depth; the system decides so the user does less |
+| `aldente-verify` | tests, formal and runtime checks, CI, red-check fixing |
+| `aldente-ui-tester` | drive the UI like a person in a real browser |
+| `aldente-map` | what the codebase does, which part does what, what is broken |
+| `nonna` | independent review by a fresh agent, repro required (she tastes your sauce and tells the truth) |
+| `capisci` | how to talk to people: answer first, plain words, visuals ("got it?") |
+| `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
+
+## Install
+
+```bash
+./install.sh                      # links skills into ~/.claude/skills, writes ~/.local/bin/aldente
+./install.sh ~/.codex/skills      # or any other skills dir
+```
+
+The installer prints the hook block for `~/.claude/settings.json`. It never edits settings itself.
+
+| Hook | What it does |
+|---|---|
+| SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
+| PreToolUse | denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
+| Stop | blocks a turn that ends with a permission question (any language) or a red guard, once per turn |
+
+Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
+
+## Per project
+
+Nothing is required: commands are inferred from `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod` or a `Makefile`. `aldente init` pins them in `aldente.toml`:
+
+```toml
+[project]
+user_language = "hu"
+[commands]            # run by `aldente ci`, in order
+lint = "pnpm eslint . --max-warnings 0"
+typecheck = "pnpm tsc --noEmit"
+test = "pnpm vitest run"
+[domain]
+expert = "senior accountant, Hungarian VAT and IFRS"
+[pause]
+always = ["deploy"]
+[allow]               # human-only, expiring exceptions
+"G2:src/vendor/sdk.ts" = { why = "upstream types broken, #812", until = "2027-03-01" }
+```
+
+Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `aldente ci [--only stage] [--fast]` | guard, then the project commands, fail-fast; a test that passes only on rerun is FLAKY red |
+| `aldente guard [--diff file]` | scan base...working tree for cheats and bloat; only added lines count, moved lines are not new |
+| `aldente route` | size the change, list stages and risk checks |
+| `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
+| `python3 scripts/selfcheck.py` | lint the pack and run its guard and hook fixtures |
+
+## Rule IDs
+
+| Prefix | Skill | Topic |
+|---|---|---|
+| N A S P C D R | aldente | non-negotiables, autonomy, scope, proof and rewrites, comments, docs, done |
+| M | aldente-design | seams, types, registries, API contracts |
+| E U | aldente-product | domain expert, low-effort UX |
+| V | aldente-verify | tests, able-to-fail, CI, red checks |
+| I | aldente-ui-tester | UI as a human, journeys, accessibility |
+| W | nonna | independent adversarial review |
+| H | capisci | answers, visuals, the final report |
+| T | aldente-map | the codebase explained plainly: parts, flow, status with evidence |
+| K | piano | `/piano`: say the last answer again, slowly and simply |
+| G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat |

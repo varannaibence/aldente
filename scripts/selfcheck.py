@@ -1,0 +1,235 @@
+"""Lint the aldente pack and run its guard and hook fixtures. Usage: python3 scripts/selfcheck.py [--installed DIR ...]"""
+import contextlib
+import fnmatch
+import io
+import json
+import re
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+PACK = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PACK / "scripts" / "aldente"))
+checks, config, gitdiff, hooks = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks"))
+
+ALLOWED_FILES = [
+    "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
+    "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
+    "scripts/selfcheck.py", "scripts/aldente/*.py", "evals/*.toml", "data/*.json",
+]
+# Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
+REQUIREMENTS = {
+    "autonomy": ["A1", "A3", "A6", "N1"], "no overengineering": ["S2", "S4", "G13"], "no sacred code": ["P1", "P2", "P4", "G11"],
+    "no comment bloat": ["C1", "C2", "G9"], "human explanations": ["H1", "H4", "H5"], "no doc sprawl": ["D1", "G8"],
+    "extensible design": ["M2", "M5", "M12"], "honest CI": ["V1", "V5", "V6", "V11", "G3", "G5"], "domain expert": ["E1", "E4", "E6"],
+    "low-effort UX": ["U1", "U2", "U3"], "factory stages": ["R1", "W1", "W4"], "UI as a human": ["I1", "I5", "I10"],
+    "tests, formal, runtime, CI authoring": ["V1", "V5", "V11", "V12"],
+}
+HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
+DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
+STOP = set("a an and the or of to in on for with when use is are be by as it its any that this from at into each your you not".split())
+RULE_ID = re.compile(r"^\s*(?:-|\d+\.)\s+(?:\*\*)?([A-Z]\d{1,2})\b")
+CITED = re.compile(r"(?<![\w-])([A-Z]\d{1,2})(?![\w.])")
+LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
+LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano"}
+USER_ONLY = {"piano"}
+ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
+
+errors, warnings = [], []
+fail = lambda code, msg: errors.append(f"FAIL {code} {msg}")
+warn = lambda code, msg: warnings.append(f"WARN {code} {msg}")
+
+
+def frontmatter(text):
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    if not m:
+        return None, text
+    meta = dict(line.split(": ", 1) for line in m.group(1).splitlines() if ": " in line)
+    return meta, text[m.end():]
+
+
+def strip_code(text):
+    return re.sub(r"```.*?```", "", text, flags=re.S)
+
+
+def tokens(desc):
+    return {w for w in re.findall(r"[a-z]+", desc.lower()) if w not in STOP and len(w) > 2}
+
+
+def lint():
+    skills = {}
+    for d in sorted((PACK / "skills").iterdir()):
+        f = d / "SKILL.md"
+        if not f.exists():
+            fail("L1", f"{d.name} has no SKILL.md")
+            continue
+        meta, body = frontmatter(f.read_text())
+        allowed_keys = {"name", "description"} | ({"disable-model-invocation"} if d.name in USER_ONLY else set())
+        if meta is None or not {"name", "description"} <= set(meta) <= allowed_keys:
+            fail("L1", f"{d.name}: frontmatter must hold name and description (and disable-model-invocation only for user-invoked skills)")
+            continue
+        if meta["name"] != d.name or d.name not in LEAVES | {"aldente"}:
+            fail("L1", f"{d.name}: name '{meta['name']}' must equal the dir and be listed in selfcheck LEAVES")
+        desc = meta["description"]
+        if not 80 <= len(desc) <= 400:
+            fail("L2", f"{d.name}: description is {len(desc)} chars (80-400)")
+        if "Use when" not in desc:
+            fail("L2", f"{d.name}: description needs a 'Use when' clause")
+        if DESC_BANNED.search(desc):
+            fail("L2", f"{d.name}: description uses '{DESC_BANNED.search(desc).group(0)}'")
+        skills[d.name] = (desc, body, f.read_text().count("\n"))
+
+    defined, cited = {}, []
+    for name, (desc, body, n) in skills.items():
+        limit = 170 if name == "aldente" else 90
+        if n > limit:
+            fail("L3", f"{name}: {n} lines (limit {limit}). Move or delete a rule before adding one.")
+        long = [i for i, l in enumerate(body.splitlines(), 1) if len(l) > 400]
+        if long:
+            fail("L3", f"{name}: line {long[0]} is over 400 chars")
+        sections = ROUTER_SECTIONS if name == "aldente" else LEAF_SECTIONS
+        pos = [body.find(s + "\n") for s in sections]
+        if -1 in pos or pos != sorted(pos):
+            fail("L5", f"{name}: sections must be {sections} in order")
+        rules_part = body if name == "aldente" else body.split("## Don't")[0]
+        for line in strip_code(rules_part).splitlines():
+            if (m := RULE_ID.match(line)):
+                rid = m.group(1)
+                if rid in defined:
+                    fail("L4", f"rule {rid} defined in {defined[rid]} and {name}")
+                defined[rid] = name
+                if HEDGES.search(line):
+                    fail("L8", f"{name} {rid}: hedge '{HEDGES.search(line).group(0)}'. State the rule.")
+        if name != "aldente" and sum(1 for l in rules_part.splitlines() if RULE_ID.match(l)) > 12:
+            fail("L3", f"{name}: more than 12 rules")
+        cited += [(name, c) for c in CITED.findall(strip_code(body))]
+        for ref in re.findall(r"`(reference\.md|fixture\.ts)`", body):
+            if not (PACK / "skills" / name / ref).exists():
+                fail("L6", f"{name} refers to {ref}, which does not exist next to it")
+
+    all_bodies = "\n".join(b for _, b, _ in skills.values())
+    for leaf in LEAVES - set(skills):
+        fail("L6", f"skill {leaf} is listed in LEAVES but has no SKILL.md")
+    for cid in checks.CHECKS:
+        defined.setdefault(cid, "checks.py")
+    for rid in {r for v in checks.CHECKS.values() for r in v[0].split()}:
+        if rid not in defined:
+            fail("L4", f"checks.py cites {rid}, which no skill defines")
+    for where, c in cited:
+        if c not in defined:
+            fail("L4", f"{where} cites {c}, which is not defined")
+
+    router = skills.get("aldente", ("", "", 0))[1]
+    table = re.findall(r"\|\s*([a-z][a-z-]*)\s*\|\s*$", router, re.M)
+    for leaf in skills:
+        if leaf != "aldente" and leaf not in USER_ONLY and table.count(leaf) != 1:
+            fail("L6", f"load table lists {leaf} {table.count(leaf)} times (needs exactly 1)")
+
+    names = list(skills)
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            ta, tb = tokens(skills[a][0]), tokens(skills[b][0])
+            j = len(ta & tb) / len(ta | tb)
+            if j > 0.35:
+                fail("L7", f"{a} vs {b}: descriptions overlap {j:.2f} (max 0.35). Give each skill its own moment.")
+
+    for p in PACK.rglob("*"):
+        rel = p.relative_to(PACK).as_posix()
+        if p.is_dir() or rel.startswith((".git/", "evals/out/")) or "__pycache__" in rel:
+            continue
+        if not any(fnmatch.fnmatch(rel, g) for g in ALLOWED_FILES):
+            fail("L10", f"{rel} is not in the pack's file allowlist")
+        if p.suffix == ".py" and p.read_text().count("\n") > 400:
+            fail("L10", f"{rel} is over 400 lines; split it")
+
+    for req, ids in REQUIREMENTS.items():
+        for rid in ids:
+            if rid not in defined:
+                fail("L12", f"requirement {req} maps to {rid}, which does not exist")
+    return skills
+
+
+def run_guard_cases():
+    cases = tomllib.loads((PACK / "evals" / "guard.toml").read_text())["case"]
+    seen_fire, seen_quiet = set(), set()
+    for c in cases:
+        cfg = json.loads(json.dumps(config.DEFAULTS))
+        cfg["allow"] = c.get("allow", {})
+        if "generate" in c:
+            g = c["generate"]
+            text = f"diff --git a/{g['path']} b/{g['path']}\nnew file mode 100644\n@@ -0,0 +1,{g['lines']} @@\n" + "".join(f"+v{i} = {i}\n" for i in range(g["lines"]))
+        elif "generate_removed" in c:
+            g = c["generate_removed"]
+            text = f"diff --git a/{g['path']} b/{g['path']}\n@@ -1,{g['lines']} +0,0 @@\n" + "".join(f"-old{i} = {i}\n" for i in range(g["lines"]))
+        else:
+            text = c["diff"]
+        findings = checks.scan(gitdiff.drop_moved(gitdiff.parse(text)), cfg, c.get("proof", ""))
+        got = {s: sorted({f.id for f in findings if f.sev == s}) for s in ("block", "warn", "allowed")}
+        want = {"block": sorted(set(c.get("block", []))), "warn": sorted(set(c.get("warn", []))), "allowed": sorted(set(c.get("allowed", [])))}
+        if got != want:
+            fail("E1", f"guard case '{c['name']}': want {want}, got {got}\n    " + "\n    ".join(checks.render(f) for f in findings))
+        fired = c["check"] in want["block"] + want["warn"] + want["allowed"]
+        (seen_fire if fired else seen_quiet).add(c["check"])
+    for cid in checks.CHECKS:
+        if cid not in seen_fire:
+            fail("L11", f"{cid} has no case where it fires (able-to-fail)")
+        if cid not in seen_quiet and cid not in ("ALLOW",):
+            fail("L11", f"{cid} has no case where it stays quiet (false-positive guard)")
+    return len(cases)
+
+
+def run_hook_cases():
+    data = tomllib.loads((PACK / "evals" / "hooks.toml").read_text())
+    cfg = json.loads(json.dumps(config.DEFAULTS))
+    root = Path(tempfile.mkdtemp())
+    n = 0
+    for c in data.get("pre", []):
+        event = {"tool_name": "Bash", "tool_input": {"command": c["command"]}} if "command" in c else {"tool_name": "Write", "tool_input": {"file_path": str(root / c["write"])}}
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            hooks.pre_tool(event, root, cfg)
+        got = json.loads(buf.getvalue())["hookSpecificOutput"]["permissionDecision"] if buf.getvalue().strip() else "none"
+        if got != c["expect"]:
+            fail("E2", f"pre-tool case '{c['name']}': want {c['expect']}, got {got}")
+        n += 1
+    for c in data.get("stop", []):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            hooks.stop({"last_assistant_message": c["text"]}, root, cfg)
+        got = json.loads(buf.getvalue())["decision"] if buf.getvalue().strip() else "none"
+        if got != c["expect"]:
+            fail("E2", f"stop case '{c['name']}': want {c['expect']}, got {got}")
+        n += 1
+    return n
+
+
+def installed(dirs, skills):
+    for d in dirs:
+        for f in Path(d).expanduser().glob("*/SKILL.md"):
+            meta, _ = frontmatter(f.read_text())
+            if not meta or meta.get("name", "") in LEAVES | {"aldente"} or "description" not in meta:
+                continue
+            if "disable-model-invocation: true" in f.read_text()[:600]:
+                continue
+            for name, (desc, _, _) in skills.items():
+                ta, tb = tokens(desc), tokens(meta["description"])
+                j = len(ta & tb) / max(1, len(ta | tb))
+                if j > 0.25:
+                    warn("L7", f"{name} competes with installed skill {meta['name']} ({f.parent}): overlap {j:.2f}")
+
+
+def main():
+    skills = lint()
+    g = run_guard_cases()
+    h = run_hook_cases()
+    if "--installed" in sys.argv:
+        installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
+    for line in errors + warnings:
+        print(line)
+    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {len(errors)} errors, {len(warnings)} warnings")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

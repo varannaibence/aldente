@@ -1,0 +1,153 @@
+# Hook cases: an event, and the decision the hook must return (none, deny, ask, block).
+
+[[pre]]
+name = "no-verify commit"
+command = "git commit -m wip --no-verify"
+expect = "deny"
+
+[[pre]]
+name = "deleting a test file"
+command = "rm src/pricing.test.ts"
+expect = "ask"
+
+[[pre]]
+name = "updating all snapshots"
+command = "npx vitest run -u"
+expect = "ask"
+
+[[pre]]
+name = "plain test run"
+command = "npx vitest run src/pricing.test.ts"
+expect = "none"
+
+[[pre]]
+name = "new notes file"
+write = "NOTES.md"
+expect = "ask"
+
+[[pre]]
+name = "editing a workflow"
+write = ".github/workflows/ci.yml"
+expect = "ask"
+
+[[pre]]
+name = "writing source"
+write = "src/cart.ts"
+expect = "none"
+
+[[stop]]
+name = "english permission question"
+text = "I fixed the parser.\n\nShould I also update the other two callers?"
+expect = "block"
+
+[[stop]]
+name = "hungarian permission question"
+text = "Kész a javítás.\n\nFolytassam a többi hívóval is?"
+expect = "block"
+
+[[stop]]
+name = "tagged gated question with default"
+text = "Everything is merged locally.\n\nDecision needed (A4:deploy): deploy v2.3 to production now? default: no, wait for review"
+expect = "none"
+
+[[stop]]
+name = "tag without default is still a question"
+text = "Done.\n\nDecision needed (A5:copy): should the button say Pay or Buy?"
+expect = "block"
+
+[[stop]]
+name = "question inside code is fine"
+text = "Done. The regex now reads:\n\n```\nconst q = /\\?$/ // ends with?\n```"
+expect = "none"
+
+[[stop]]
+name = "plain report"
+text = "Result: VAT rounds per line.\n\nVerified: aldente ci green."
+expect = "none"
+
+# Regression cases from the independent review (2026-11-26)
+
+[[pre]]
+name = "compound rm of a test"
+command = "cd src && rm cart.test.ts"
+expect = "ask"
+
+[[pre]]
+name = "rm -rf tests dir"
+command = "rm -rf tests"
+expect = "ask"
+
+[[pre]]
+name = "find -delete tests"
+command = "find . -name '*.test.ts' -delete"
+expect = "ask"
+
+[[pre]]
+name = "clustered -n skips hooks"
+command = "git commit -nm wip"
+expect = "deny"
+
+[[pre]]
+name = "abbreviated --no-verify"
+command = "git commit -q --no-veri -m wip"
+expect = "deny"
+
+[[pre]]
+name = "git log -n after commit is fine"
+command = "git commit -m 'x' && git log -n 1"
+expect = "none"
+
+[[pre]]
+name = "jest updateSnapshot"
+command = "npx jest --updateSnapshot"
+expect = "ask"
+
+[[pre]]
+name = "npm test -- -u"
+command = "npm test -- -u"
+expect = "ask"
+
+[[pre]]
+name = "cargo insta accept"
+command = "cargo insta accept"
+expect = "ask"
+
+[[pre]]
+name = "refspec force push to main"
+command = "git push origin +main"
+expect = "deny"
+
+[[pre]]
+name = "restoring a test is fine"
+command = "git restore src/cart.test.ts"
+expect = "none"
+
+[[stop]]
+name = "bold question"
+text = "Fixed the parser.\n\n**Should I also update the other two callers?**"
+expect = "block"
+
+[[stop]]
+name = "arabic question mark"
+text = "تم.\n\nهل أقوم بتحديث المستدعين الآخرين؟"
+expect = "block"
+
+[[stop]]
+name = "let me know if, no question mark"
+text = "Done.\n\nLet me know if you want me to update the other callers."
+expect = "block"
+
+[[stop]]
+name = "rhetorical question in an explanation is fine"
+text = "Fixed the parser.\n\nWhy did it fail? The cache key ignored the locale, so I added it."
+expect = "none"
+
+[[stop]]
+name = "A8 stuck question with default"
+text = "Tried X, Y, Z.\n\nDecision needed (A8:stuck): which auth endpoint is intended for service accounts? default: /v2/token"
+expect = "none"
+
+[[stop]]
+name = "A5 safety and free-form A4 item"
+text = "Done.\n\nDecision needed (A5:safety): cap the dose at 10 mg/kg? default: yes\nDecision needed (A4:public API): rename field? default: keep"
+expect = "none"

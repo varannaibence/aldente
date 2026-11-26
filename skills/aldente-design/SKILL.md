@@ -1,0 +1,51 @@
+---
+name: aldente-design
+description: Module seams, data types, registries and API contracts that stay easy to extend, replace and maintain, even for a weaker agent. Use when adding a module, endpoint, schema or data type, adding a variant of an existing concept, or changing a module's exports, signature or wire format.
+---
+
+# aldente-design
+
+## Rules
+
+- M1 Design from the call site. Write the caller's code and the input, output and state types before any function body.
+- M2 Make illegal states unrepresentable: tagged unions instead of a boolean plus optional fields, branded or newtype IDs and units, enums instead of boolean parameters. Parse untrusted input (HTTP, files, env, DB rows, LLM output) once at the boundary into validated types. Inner code trusts them.
+- M3 One reason to change per module, behind a narrow seam: one entry file, few exports, plain data in and out. Push IO, time, randomness and network to the edges and pass them in. A module is replaceable when its seam tests pass against a new implementation.
+- M4 One way per concern: one HTTP client, one error type per layer, one config loader, one logger, one date library. Before adding a second way, migrate everything to it, or do not add it. Two existing ways are P2 proof for consolidating.
+- M5 Registry over scattered conditionals. When the same switch on a kind appears in 2 or more places, or 3 or more kinds exist, replace it with one table from kind to handler or data, checked for exhaustiveness by the type system. Adding a kind then means one entry plus one test row.
+- M6 Dependencies point inward. Domain code imports no framework, database or network code; adapters import the domain.
+- M7 New code mirrors its nearest sibling or `design.exemplar`. Encode a new convention as a type, lint rule, test or template, never as prose alone.
+- M8 Make structure greppable: file name equals main export, one concept per file, inheritance at most one level, no DI containers, reflection or metaprogramming unless the framework forces it.
+- M9 Expected failures return typed errors or results. Throw or panic only for bugs. Every error message says what failed, the offending value, and what to do next.
+- M10 External API contracts are versioned and additive. Never change what an existing field means. Use stable error codes, idempotency keys on retried writes, cursor pagination, and size limits on every input.
+- M11 Files stay at `limits.file_lines` (default 400) or fewer and functions at `limits.func_lines` (default 60) or fewer. The guard fails a new file over budget and an over-budget file that grows.
+- M12 Weaker-agent test before done: an agent that reads only the seam file, its types and one sibling must be able to add the next case correctly, with the type checker rejecting a wrong shape. If one new variant touches more than 5 files, that count is P2 proof the structure is wrong.
+
+## Don't
+
+- `if provider == "stripe"` repeated across 6 files.
+- `{ loading: boolean, error?: string, data?: T }`.
+- A `utils` module of 40 unrelated helpers.
+- A DI container to wire 3 classes.
+- Raw request bodies passed three layers deep.
+
+## Example
+
+Before: `type Payment = { status: string; paidAt?: Date; refundId?: string }` and `if (p.status === "refunded")` in 4 files.
+
+After:
+
+```ts
+type Payment =
+  | { status: "pending" }
+  | { status: "paid"; paidAt: Instant }
+  | { status: "refunded"; paidAt: Instant; refundId: RefundId };
+const label: Record<Payment["status"], string> = { pending: "Waiting", paid: "Paid", refunded: "Refunded" };
+```
+
+A new status fails to compile until `label` and every exhaustive `switch` handle it.
+
+## Done when
+
+- The types reject the wrong shape you can think of.
+- M12 holds: the next variant is one entry plus one test row.
+- No new seam has a single-implementation interface (S4).

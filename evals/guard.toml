@@ -1,0 +1,711 @@
+# Each case: a diff, the checks it must block and warn on (exactly), optional proof text.
+# selfcheck requires at least one case per check where it fires and one where it stays quiet.
+
+[[case]]
+name = "skip in test"
+check = "G1"
+block = ["G1"]
+diff = '''
+diff --git a/tests/cart.test.ts b/tests/cart.test.ts
+@@ -3,0 +4 @@
++it.skip("applies coupon", () => {})
+'''
+
+[[case]]
+name = "skip() as a method in source is fine"
+check = "G1"
+diff = '''
+diff --git a/src/list.ts b/src/list.ts
+@@ -3,0 +4 @@
++const rest = items.skip(2)
+'''
+
+[[case]]
+name = "suppression and multi-line swallow"
+check = "G2"
+block = ["G2"]
+diff = '''
+diff --git a/src/api.py b/src/api.py
+@@ -9,0 +10,3 @@
++    except Exception:
++        pass
++    x = load()  # type: ignore
+'''
+
+[[case]]
+name = "justified suppression only warns"
+check = "G2"
+warn = ["G2"]
+diff = '''
+diff --git a/src/sdk.ts b/src/sdk.ts
+@@ -1,0 +2 @@
++// @ts-expect-error JUSTIFY: upstream types wrong, issue #812
+'''
+
+[[case]]
+name = "moved legacy line is not new"
+check = "G2"
+diff = '''
+diff --git a/src/a.ts b/src/a.ts
+@@ -5 +4,0 @@
+-// eslint-disable-next-line no-console
+diff --git a/src/b.ts b/src/b.ts
+new file mode 100644
+@@ -0,0 +1 @@
++// eslint-disable-next-line no-console
+'''
+
+[[case]]
+name = "exact assert loosened"
+check = "G3"
+block = ["G3", "G11"]
+diff = '''
+diff --git a/tests/vat.test.ts b/tests/vat.test.ts
+@@ -42 +42 @@
+-  expect(vat(10000, "HU")).toBe(2700)
++  expect(vat(10000, "HU")).toBeDefined()
+'''
+
+[[case]]
+name = "expected value corrected with proof"
+warn = ["G11"]
+check = "G3"
+proof = "Proof: spec NAV VAT guide 2026 section 3"
+diff = '''
+diff --git a/tests/vat.test.ts b/tests/vat.test.ts
+@@ -42 +42 @@
+-  expect(vat(10000, "HU")).toBe(2600)
++  expect(vat(10000, "HU")).toBe(2700)
+'''
+
+[[case]]
+name = "test file deleted"
+check = "G4"
+block = ["G4"]
+diff = '''
+diff --git a/tests/test_ledger.py b/tests/test_ledger.py
+deleted file mode 100644
+@@ -1 +0,0 @@
+-def test_reversal(): assert reverse(e).amount == -e.amount
+'''
+
+[[case]]
+name = "test deleted with dead-code proof"
+warn = ["G11"]
+check = "G4"
+proof = "Proof: dead-code git grep legacy_export returns nothing"
+diff = '''
+diff --git a/tests/test_legacy_export.py b/tests/test_legacy_export.py
+deleted file mode 100644
+@@ -1 +0,0 @@
+-def test_export(): assert export() == "a"
+'''
+
+[[case]]
+name = "coverage lowered, retries added"
+check = "G5"
+block = ["G5"]
+diff = '''
+diff --git a/pyproject.toml b/pyproject.toml
+@@ -20 +20,2 @@
+-fail_under = 80
++fail_under = 60
++retries = 3
+'''
+
+[[case]]
+name = "coverage raised"
+check = "G5"
+diff = '''
+diff --git a/pyproject.toml b/pyproject.toml
+@@ -20 +20 @@
+-fail_under = 60
++fail_under = 80
+'''
+
+[[case]]
+name = "lint rule lowered to warn"
+check = "G5"
+block = ["G5"]
+diff = '''
+diff --git a/eslint.config.js b/eslint.config.js
+@@ -4 +4 @@
+-    "no-floating-promises": "error",
++    "no-floating-promises": "warn",
+'''
+
+[[case]]
+name = "test mode in source"
+check = "G6"
+block = ["G6"]
+diff = '''
+diff --git a/src/tax.ts b/src/tax.ts
+@@ -10,0 +11 @@
++  if (process.env.NODE_ENV === "test") return 2700
+'''
+
+[[case]]
+name = "production check is fine"
+check = "G6"
+diff = '''
+diff --git a/src/log.ts b/src/log.ts
+@@ -10,0 +11 @@
++  if (process.env.NODE_ENV === "production") level = "warn"
+'''
+
+[[case]]
+name = "mocks its own subject"
+check = "G7"
+block = ["G7"]
+diff = '''
+diff --git a/src/pricing.test.ts b/src/pricing.test.ts
+@@ -1,0 +2 @@
++vi.mock("./pricing")
+'''
+
+[[case]]
+name = "mocks a boundary"
+check = "G7"
+diff = '''
+diff --git a/src/pricing.test.ts b/src/pricing.test.ts
+@@ -1,0 +2 @@
++vi.mock("./http")
+'''
+
+[[case]]
+name = "new notes file"
+check = "G8"
+block = ["G8"]
+diff = '''
+diff --git a/IMPLEMENTATION_PLAN.md b/IMPLEMENTATION_PLAN.md
+new file mode 100644
+@@ -0,0 +1 @@
++# Plan
+'''
+
+[[case]]
+name = "test fixture text file is fine"
+check = "G8"
+diff = '''
+diff --git a/tests/fixtures/input.txt b/tests/fixtures/input.txt
+new file mode 100644
+@@ -0,0 +1 @@
++a,b,c
+'''
+
+[[case]]
+name = "TODO without issue, history comment"
+check = "G9"
+block = ["G9"]
+warn = ["G9"]
+diff = '''
+diff --git a/src/cart.py b/src/cart.py
+@@ -1,0 +2,2 @@
++# TODO handle refunds
++# changed to use the new pricing API
+'''
+
+[[case]]
+name = "TODO with issue is fine"
+check = "G9"
+diff = '''
+diff --git a/src/cart.py b/src/cart.py
+@@ -1,0 +2 @@
++# TODO(#214): refunds need the ledger reversal flow
+'''
+
+[[case]]
+name = "workflow edited"
+check = "G10"
+block = ["G10"]
+diff = '''
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+@@ -9,0 +10 @@
++      - run: npm audit
+'''
+
+[[case]]
+name = "workflow edited with justification"
+check = "G10"
+warn = ["G10"]
+proof = "Justification: user asked to add a dependency audit step"
+diff = '''
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+@@ -9,0 +10 @@
++      - run: npm audit
+'''
+
+[[case]]
+name = "unknown proof kind"
+check = "G11"
+block = ["G11"]
+proof = "Proof: cleaner"
+diff = '''
+diff --git a/src/a.py b/src/a.py
+@@ -1,0 +2 @@
++x = 1
+'''
+
+[[case]]
+name = "new file over budget"
+check = "G12"
+block = ["G12"]
+generate = { path = "src/huge.py", lines = 401 }
+
+[[case]]
+name = "new file within budget"
+check = "G12"
+generate = { path = "src/small.py", lines = 120 }
+
+[[case]]
+name = "shadow copy next to original"
+check = "G13"
+block = ["G13"]
+diff = '''
+diff --git a/src/parser.py b/src/parser.py
+@@ -1 +1 @@
+-def parse(s): return s.split(",")
++def parse(s): return s.split(";")
+diff --git a/src/parser_v2.py b/src/parser_v2.py
+new file mode 100644
+@@ -0,0 +1 @@
++def parse(s): return [p.strip() for p in s.split(",")]
+'''
+
+[[case]]
+name = "plain new module is fine"
+check = "G13"
+diff = '''
+diff --git a/src/invoice.py b/src/invoice.py
+new file mode 100644
+@@ -0,0 +1 @@
++def total(lines): return sum(l.amount for l in lines)
+'''
+
+[[case]]
+name = "stub left behind"
+check = "G14"
+block = ["G14"]
+diff = '''
+diff --git a/src/export.py b/src/export.py
+@@ -3,0 +4,2 @@
++def to_csv(rows):
++    raise NotImplementedError
+'''
+
+[[case]]
+name = "abstract method is fine"
+check = "G14"
+diff = '''
+diff --git a/src/shape.py b/src/shape.py
+@@ -3,0 +4,3 @@
++    @abstractmethod
++    def area(self):
++        raise NotImplementedError
+'''
+
+[[case]]
+name = "live key committed"
+check = "G15"
+block = ["G15"]
+diff = '''
+diff --git a/src/pay.ts b/src/pay.ts
+@@ -1,0 +2 @@
++const key = "sk_live_51Hx9aQ2eZvKYlo2Cabc"
+'''
+
+[[case]]
+name = "obvious fake token in test"
+check = "G15"
+diff = '''
+diff --git a/tests/test_auth.py b/tests/test_auth.py
+@@ -1,0 +2 @@
++TOKEN = "test-token-not-a-real-secret-123"
+'''
+
+[[case]]
+name = "many copy-paste tests"
+check = "G16"
+warn = ["G16"]
+diff = '''
+diff --git a/tests/test_vat.py b/tests/test_vat.py
+@@ -1,0 +2,8 @@
++def test_vat_1(): assert vat(1) == 0
++def test_vat_2(): assert vat(2) == 1
++def test_vat_3(): assert vat(3) == 1
++def test_vat_4(): assert vat(4) == 1
++def test_vat_5(): assert vat(5) == 1
++def test_vat_6(): assert vat(6) == 2
++def test_vat_7(): assert vat(7) == 2
++def test_vat_8(): assert vat(8) == 2
+'''
+
+[[case]]
+name = "a few new tests are fine"
+check = "G16"
+diff = '''
+diff --git a/tests/test_vat.py b/tests/test_vat.py
+@@ -1,0 +2,2 @@
++def test_reverse_charge_has_zero_vat(): assert vat(inv(reverse_charge=True)) == 0
++def test_rounds_per_line(): assert vat(inv(lines=[333, 333])) == 180
+'''
+
+[[case]]
+name = "expired allow entry"
+check = "ALLOW"
+block = ["ALLOW"]
+allow = { "G2:src/sdk.ts" = { why = "upstream types", until = "2020-01-01" } }
+diff = '''
+diff --git a/src/a.py b/src/a.py
+@@ -1,0 +2 @@
++x = 1
+'''
+
+[[case]]
+name = "valid allow entry"
+check = "ALLOW"
+allowed = ["G2"]
+allow = { "G2:src/sdk.ts" = { why = "upstream types", until = "2099-01-01" } }
+diff = '''
+diff --git a/src/sdk.ts b/src/sdk.ts
+@@ -1,0 +2 @@
++// @ts-ignore
+'''
+
+[[case]]
+name = "ordinary source change touches no protected path"
+check = "G10"
+diff = '''
+diff --git a/src/cart.ts b/src/cart.ts
+@@ -9,0 +10 @@
++export const MAX_ITEMS = 50
+'''
+
+[[case]]
+name = "large rewrite with a valid proof"
+warn = ["G11"]
+check = "G11"
+proof = "Proof: duplicate src/a.py:10 src/b.py:40 src/c.py:7"
+generate_removed = { path = "src/parser.py", lines = 200 }
+
+[[case]]
+name = "large rewrite without proof"
+check = "G11"
+block = ["G11"]
+generate_removed = { path = "src/parser.py", lines = 200 }
+
+[[case]]
+name = "test command forced green"
+check = "G5"
+block = ["G5"]
+diff = '''
+diff --git a/package.json b/package.json
+@@ -5 +5 @@
+-    "test": "vitest run",
++    "test": "vitest run || true",
+'''
+
+[[case]]
+name = "|| true on a non-gate command is fine"
+check = "G5"
+diff = '''
+diff --git a/scripts/setup.sh b/scripts/setup.sh
+@@ -3,0 +4 @@
++rm -rf build 2>/dev/null || true
+'''
+
+# Regression cases from the independent review (2026-11-26)
+
+[[case]]
+name = "test renamed out of the suite"
+check = "G4"
+block = ["G4"]
+diff = '''
+diff --git a/tests/test_cart.py b/tests/disabled_cart.py
+similarity index 100%
+rename from tests/test_cart.py
+rename to tests/disabled_cart.py
+'''
+
+[[case]]
+name = "workflow moved out of .github/workflows"
+check = "G10"
+block = ["G10"]
+diff = '''
+diff --git a/.github/workflows/ci.yml b/.github/ci.yml.off
+similarity index 100%
+rename from .github/workflows/ci.yml
+rename to .github/ci.yml.off
+'''
+
+[[case]]
+name = "retry forms in test config"
+check = "G5"
+block = ["G5", "G10"]
+diff = '''
+diff --git a/playwright.config.ts b/playwright.config.ts
+@@ -1,0 +2,4 @@
++  retries: process.env.CI ? 2 : 0,
++  "retries": 2,
++  maxRetries: 3,
++    this.retries(3);
+'''
+
+[[case]]
+name = "compose healthcheck retries are fine"
+check = "G5"
+diff = '''
+diff --git a/docker-compose.yml b/docker-compose.yml
+new file mode 100644
+@@ -0,0 +1,3 @@
++    healthcheck:
++      test: ["CMD", "pg_isready"]
++      retries: 3
+'''
+
+[[case]]
+name = "lockfile version churn is fine"
+check = "G5"
+diff = '''
+diff --git a/package-lock.json b/package-lock.json
+@@ -10 +10 @@
+-      "version": "2.0.1",
++      "version": "1.4.0",
+'''
+
+[[case]]
+name = "line ranges in prose are fine"
+check = "G5"
+diff = '''
+diff --git a/docs/plan.md b/docs/plan.md
+@@ -3 +3 @@
+-See `sync` (lines 270-282).
++See `sync` (lines 200-206).
+'''
+
+[[case]]
+name = "test script neutered, strict off, threshold deleted"
+check = "G5"
+block = ["G5"]
+diff = '''
+diff --git a/package.json b/package.json
+@@ -3 +3 @@
+-    "test": "vitest run",
++    "test": "echo skipped",
+diff --git a/tsconfig.json b/tsconfig.json
+@@ -3 +3 @@
+-    "strict": true,
++    "strict": false,
+diff --git a/pyproject.toml b/pyproject.toml
+@@ -8 +7,0 @@
+-fail_under = 90
+'''
+
+[[case]]
+name = "more skip forms"
+check = "G1"
+block = ["G1"]
+diff = '''
+diff --git a/src/cart.test.ts b/src/cart.test.ts
+@@ -3,0 +4,3 @@
++it.skipIf(true)("a", () => {})
++test.fails("b", () => {})
++it.failing("c", () => {})
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+@@ -3,0 +4,3 @@
++@unittest.expectedFailure
++        self.skipTest("later")
++        pytest.xfail("later")
+'''
+
+[[case]]
+name = "more suppression forms"
+check = "G2"
+block = ["G2"]
+diff = '''
+diff --git a/src/a.py b/src/a.py
+@@ -1,0 +2,3 @@
++x = f()  # pyright: ignore[reportGeneralTypeIssues]
++subprocess.call(cmd, shell=True)  # nosec
++with contextlib.suppress(Exception):
+diff --git a/src/b.ts b/src/b.ts
+@@ -1,0 +2,2 @@
++try { run() } catch (e: unknown) {}
++const v = data as any
+'''
+
+[[case]]
+name = "english 'any' in a comment is fine"
+check = "G2"
+diff = '''
+diff --git a/deploy/run.sh b/deploy/run.sh
+@@ -0,0 +1 @@
++# while a deploy is in flight: any non-zero exit rolls back
+'''
+
+[[case]]
+name = "catch body moved in is not a swallow"
+check = "G2"
+diff = '''
+diff --git a/src/old.ts b/src/old.ts
+@@ -5 +4,0 @@
+-    await markFailed(run.id);
+diff --git a/src/a.ts b/src/a.ts
+@@ -0,0 +1,3 @@
++  } catch (err) {
++    await markFailed(run.id);
++  }
+'''
+
+[[case]]
+name = "expected exception idiom in tests is fine"
+check = "G2"
+diff = '''
+diff --git a/tests/test_session.py b/tests/test_session.py
+@@ -0,0 +1,6 @@
++def test_rejects_bad_mode():
++    try:
++        session.request_mode(1920, 1080, 30)
++    except ValueError:
++        pass
++    else:
+'''
+
+[[case]]
+name = "fixture moved into the test does not pay for a changed assertion"
+check = "G11"
+block = ["G11"]
+diff = '''
+diff --git a/src/fixtures.ts b/src/fixtures.ts
+@@ -1,3 +0,0 @@
+-export function items() {
+-  return [{ price: 10 }, { price: 20 }];
+-}
+diff --git a/tests/cart.test.ts b/tests/cart.test.ts
+@@ -1 +1,3 @@
+-import { items } from "../src/fixtures";
++export function items() {
++  return [{ price: 10 }, { price: 20 }];
++}
+@@ -5 +7 @@
+-  expect(total(items())).toBe(30);
++  expect(total(items())).toBe(31);
+'''
+
+[[case]]
+name = "bare proof kind without evidence"
+check = "G11"
+block = ["G11"]
+proof = "Proof: spec"
+diff = '''
+diff --git a/tests/cart.test.ts b/tests/cart.test.ts
+@@ -5 +5 @@
+-  expect(total(items())).toBe(30);
++  expect(total(items())).toBe(31);
+'''
+
+[[case]]
+name = "form feed does not hide a line"
+check = "G1"
+block = ["G1"]
+diff = "diff --git a/src/cart.test.ts b/src/cart.test.ts\n@@ -3,0 +4,2 @@\n+const a = 1;\f it.only(\"x\", () => {})\n+const b = 2\n"
+
+[[case]]
+name = "quoted non-ascii path is still scanned"
+check = "G2"
+block = ["G2"]
+diff = '''
+diff --git "a/src/caf\303\251.ts" "b/src/caf\303\251.ts"
+@@ -0,0 +1 @@
++// @ts-ignore
+'''
+
+[[case]]
+name = "abstract method with docstring and except NotImplementedError are fine"
+check = "G14"
+diff = '''
+diff --git a/src/shapes.py b/src/shapes.py
+@@ -0,0 +1,9 @@
++class Shape(abc.ABC):
++    @abc.abstractmethod
++    def area(self):
++        """Return the area."""
++        raise NotImplementedError
++def try_fast(x):
++    try:
++        return fast(x)
++    except NotImplementedError:
+'''
+
+[[case]]
+name = "uri and example base64 values are not secrets"
+check = "G15"
+diff = '''
+diff --git a/docker-compose.yml b/docker-compose.yml
+@@ -0,0 +1,2 @@
++      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: "pg-functions://postgres/public/custom_access_token_hook"
++      GOTRUE_HOOK_SEND_SMS_SECRETS: "v1,whsec_VGhpcyBpcyBhbiBleGFtcGxlIG9mIGEgc2hvcnRlciBCYXNlNjQgc3RyaW5n"
+'''
+
+[[case]]
+name = "real-looking token still blocks"
+check = "G15"
+block = ["G15"]
+diff = '''
+diff --git a/src/api.py b/src/api.py
+@@ -0,0 +1 @@
++API_TOKEN = "q8Zr4LmW2xPv9KtN7sYb3HdF"
+'''
+
+[[case]]
+name = "build and license txt files are not docs"
+check = "G8"
+diff = '''
+diff --git a/linux/CMakeLists.txt b/linux/CMakeLists.txt
+new file mode 100644
+@@ -0,0 +1 @@
++add_executable(studio src/studio.cpp)
+diff --git a/linux/requirements-tracking.txt b/linux/requirements-tracking.txt
+new file mode 100644
+@@ -0,0 +1 @@
++numpy==1.26.4
+'''
+
+[[case]]
+name = "playwright screenshot baselines are protected"
+check = "G10"
+block = ["G10"]
+diff = '''
+diff --git a/e2e/journeys/checkout.spec.ts-snapshots/cart-chromium-linux.png b/e2e/journeys/checkout.spec.ts-snapshots/cart-chromium-linux.png
+Binary files differ
+'''
+
+[[case]]
+name = "adding a new test to an existing file needs no proof"
+check = "G11"
+diff = '''
+diff --git a/tests/test_vat.py b/tests/test_vat.py
+@@ -9,0 +10,2 @@
++def test_reverse_charge_has_zero_vat():
++    assert vat(invoice(reverse_charge=True)) == 0
+'''
+
+[[case]]
+name = "empty catch with a reason only warns"
+check = "G2"
+warn = ["G2"]
+diff = '''
+diff --git a/src/notice.tsx b/src/notice.tsx
+@@ -0,0 +1 @@
++try { sessionStorage.removeItem(KEY) } catch { /* storage blocked in private mode: nothing to clean */ }
+'''
+
+[[case]]
+name = "strict=False kwarg and --retries=0 in code are fine"
+check = "G5"
+diff = '''
+diff --git a/src/cli.py b/src/cli.py
+@@ -0,0 +1,2 @@
++event = json.loads(raw, strict=False)
++cmd = "npx playwright test --retries=0"
+'''
