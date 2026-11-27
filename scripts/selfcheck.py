@@ -34,6 +34,7 @@ CITED = re.compile(r"(?<![\w-])([A-Z]\d{1,2})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
 LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano"}
 USER_ONLY = {"piano"}
+COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
 
 errors, warnings = [], []
@@ -172,6 +173,8 @@ def run_guard_cases():
         fired = c["check"] in want["block"] + want["warn"] + want["allowed"]
         (seen_fire if fired else seen_quiet).add(c["check"])
     for cid in checks.CHECKS:
+        if cid in COMMIT_CHECKS:
+            continue
         if cid not in seen_fire:
             fail("L11", f"{cid} has no case where it fires (able-to-fail)")
         if cid not in seen_quiet and cid not in ("ALLOW",):
@@ -204,6 +207,22 @@ def run_hook_cases():
     return n
 
 
+def check_commit_sizes():
+    import subprocess
+    r = Path(tempfile.mkdtemp())
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, capture_output=True, check=True)
+    g("init", "-q", "-b", "main")
+    (r / "a.py").write_text("x = 0\n")
+    g("add", "-A"); g("commit", "-qm", "base")
+    (r / "a.py").write_text("".join(f"v{i} = {i}\n" for i in range(250)))
+    g("commit", "-qam", "big change")
+    (r / "a.py").write_text("x = 1\n")
+    g("commit", "-qam", "small change")
+    got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
+    if len(got) != 2 or "251 lines" not in got[0]:
+        fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
+
+
 def installed(dirs, skills):
     for d in dirs:
         for f in Path(d).expanduser().glob("*/SKILL.md"):
@@ -223,6 +242,7 @@ def main():
     skills = lint()
     g = run_guard_cases()
     h = run_hook_cases()
+    check_commit_sizes()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:

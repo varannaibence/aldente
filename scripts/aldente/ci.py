@@ -20,7 +20,7 @@ FAST = ("lint", "typecheck")
 def guard(root, cfg, base, proof_text=""):
     files, b = gitdiff.collect(root, base)
     proof_text = gitdiff.commit_messages(root, b) + "\n" + proof_text
-    findings = checks.scan(files, cfg, proof_text, root)
+    findings = checks.scan(files, cfg, proof_text, root) + checks.commit_sizes(root, b)
     order = {"allowed": 0, "block": 1, "warn": 2}
     lines = [checks.render(f) for f in sorted(findings, key=lambda f: order[f.sev])]
     blocked = any(f.sev == "block" for f in findings)

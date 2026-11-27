@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import patterns as P
+import gitdiff
 from config import match
 
 
@@ -40,6 +41,7 @@ CHECKS = {
     "G14": ("P7", "block", "Finish the implementation, or list exactly what is missing in the reply.", "stubs, elisions, placeholders"),
     "G15": ("S8", "block", "Remove the secret and load it from the environment; rotate it if it was ever pushed.", "committing credentials, disabling auth or TLS checks"),
     "G16": ("V1", "warn", "Merge near-identical tests into one table-driven or property test.", "one test per input"),
+    "G17": ("R2", "warn", "Split the commit: one concern each, 200 changed lines or fewer outside lockfiles and snapshots, each passing aldente ci.", "one big commit that cannot be reverted in part"),
     "ALLOW": ("A4", "block", "Renew or remove the aldente.toml [allow] entry. Only a human edits it.", ""),
 }
 
@@ -288,6 +290,24 @@ def apply_allow(findings, cfg):
         if entry and str(entry.get("until", "9999")) >= today:
             f.sev, f.what = "allowed", f"{f.what} (allowed: {entry.get('why', '')})"
         out.append(f)
+    return out
+
+
+def commit_sizes(root, base):
+    if not base:
+        return []
+    out = []
+    for sha in gitdiff.git(root, "rev-list", "--reverse", f"{base}..HEAD", check=False).split():
+        stat = gitdiff.git(root, "show", "--numstat", "--format=%s", sha, check=False).strip().split("\n")
+        subject, rows = stat[0], [r.split("\t") for r in stat[1:] if r.count("\t") == 2]
+        counted = [(int(a) + int(d), p) for a, d, p in rows if a.isdigit() and not P.LOCKFILE.search(p) and "snapshots/" not in p]
+        total = sum(n for n, _ in counted)
+        deps = any(P.LOCKFILE.search(p) or p.rsplit("/", 1)[-1] in ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile") for _, _, p in rows)
+        code = sum(n for n, p in counted if p.rsplit(".", 1)[-1] in P.CODE_EXT)
+        if total > 200:
+            out.append(Finding("G17", sha[:7], 0, f"commit '{subject[:50]}' changes {total} lines (limit 200)", "warn"))
+        elif deps and code > 20:
+            out.append(Finding("G17", sha[:7], 0, f"commit '{subject[:50]}' mixes a dependency change with {code} lines of code", "warn"))
     return out
 
 
