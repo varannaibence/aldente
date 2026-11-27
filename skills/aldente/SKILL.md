@@ -26,8 +26,14 @@ description: Core working rules for any coding task in any language. Decide and 
 | writing or changing tests, CI or hooks, any red check | aldente-verify |
 | the change touches screens, components, styles or a flow a user clicks through | aldente-ui-tester |
 | a NORMAL or LARGE change has passed its own checks | nonna |
-| writing any text a human reads | capisci |
+| writing a chat reply, review text or final report | capisci |
 | someone asks what the codebase does, where something lives, or what state it is in | aldente-map |
+| a creative choice (name, concept, layout, copy, mechanic) is left open, or the user calls a result generic or safe | aldente-creative |
+| writing or restyling markup or styles for a page, section or component | aldente-unslop-ui |
+| writing UI strings, locale files, docs, commit messages or PR bodies | aldente-unslop-text |
+| a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
+| the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
+| the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
 
 ## Size routing
 

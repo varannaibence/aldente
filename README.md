@@ -4,7 +4,7 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Nine skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+Fifteen skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
@@ -26,6 +26,12 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `nonna` | independent review by a fresh agent, repro required (she tastes your sauce and tells the truth) |
 | `capisci` | how to talk to people: answer first, plain words, visuals ("got it?") |
 | `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
+| `aldente-creative` | off-average ideas from a real random seed (`aldente seed`), fitted inside the design system |
+| `aldente-unslop-ui` | strip AI-template UI tells (eyebrows, decorative gradients, glass, emoji icons) via `aldente slop --ui` |
+| `aldente-unslop-text` | strip AI-sounding prose in English and Hungarian via `aldente slop --text` |
+| `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
+| `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
+| `aldente-afk` | unattended improvement run: small revertable commits on a side branch, morning report |
 
 ## Install
 
@@ -72,6 +78,11 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente ci [--only stage] [--fast]` | guard, then the project commands, fail-fast; a test that passes only on rerun is FLAKY red |
 | `aldente guard [--diff file]` | scan base...working tree for cheats and bloat; only added lines count, moved lines are not new |
 | `aldente route` | size the change, list stages and risk checks |
+| `aldente slop [--ui\|--text] [--strict] [paths\|-]` | AI-pattern scan of UI and prose; blocking patterns exit 1 |
+| `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
+| `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
+| `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
+| `aldente afk scout\|log\|report` | candidates, ledger and morning report for unattended runs |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
 | `python3 scripts/selfcheck.py` | lint the pack and run its guard and hook fixtures |
 
@@ -87,5 +98,11 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | W | nonna | independent adversarial review |
 | H | capisci | answers, visuals, the final report |
 | T | aldente-map | the codebase explained plainly: parts, flow, status with evidence |
+| X | aldente-creative | seeded creative work inside locked constraints |
+| Y | aldente-unslop-ui | UI slop |
+| Z | aldente-unslop-text | text slop |
+| O | aldente-arena | competing designs, blind judging |
+| J | aldente-nitpick | exhaustive audit |
+| Q | aldente-afk | unattended runs |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
-| G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat |
+| G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |
