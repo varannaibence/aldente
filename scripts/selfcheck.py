@@ -136,7 +136,7 @@ def lint():
 
     for p in PACK.rglob("*"):
         rel = p.relative_to(PACK).as_posix()
-        if p.is_dir() or rel.startswith((".git/", "evals/out/")) or "__pycache__" in rel:
+        if p.is_dir() or rel == ".git" or rel.startswith((".git/", "evals/out/")) or "__pycache__" in rel:
             continue
         if not any(fnmatch.fnmatch(rel, g) for g in ALLOWED_FILES):
             fail("L10", f"{rel} is not in the pack's file allowlist")
