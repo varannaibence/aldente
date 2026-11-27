@@ -11,7 +11,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
-checks, config, gitdiff, hooks = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks"))
+checks, config, gitdiff, hooks, slop, seed = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks", "slop", "seed"))
 
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
@@ -207,6 +207,31 @@ def run_hook_cases():
     return n
 
 
+def run_slop_cases():
+    n = 0
+    for kind in ("ui", "text"):
+        f = PACK / "evals" / f"slop-{kind}.toml"
+        patterns = slop.load(kind)
+        ids = {p["id"] for p in patterns}
+        if not f.exists():
+            fail("L11", f"evals/slop-{kind}.toml is missing")
+            continue
+        fired, quiet = set(), 0
+        for c in tomllib.loads(f.read_text()).get("case", []):
+            got = sorted({x[0] for x in slop.scan(kind, c["path"], list(enumerate(c["content"].split("\n"), 1)), patterns)})
+            want = sorted(set(c.get("expect", [])))
+            if got != want:
+                fail("E3", f"slop-{kind} case '{c['name']}': want {want}, got {got}")
+            fired |= set(want)
+            quiet += not want
+            n += 1
+        for pid in sorted(ids - fired):
+            fail("L11", f"slop pattern {pid} has no case where it fires")
+        if quiet < 5:
+            fail("L11", f"slop-{kind} needs at least 5 quiet cases of honest content, has {quiet}")
+    return n
+
+
 def check_commit_sizes():
     import subprocess
     r = Path(tempfile.mkdtemp())
@@ -221,6 +246,23 @@ def check_commit_sizes():
     got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
     if len(got) != 2 or "251 lines" not in got[0]:
         fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
+
+
+def check_seed():
+    old = seed.SEEDS
+    seed.SEEDS = Path(tempfile.mkdtemp()) / "seeds.jsonl"
+    try:
+        for kind, axes in json.loads(seed.DATA.read_text())["axes"].items():
+            rolls = [seed.roll(kind) for _ in range(12)]
+            for axis, options in axes.items():
+                w = len(options) // 2
+                vals = [r[axis] for r in rolls]
+                if any(vals[i] in vals[max(0, i - w):i] for i in range(len(vals))):
+                    fail("E4", f"seed {kind}.{axis} repeated a value inside its {w}-roll window")
+                if len(options) < 8:
+                    fail("L11", f"seed axis {kind}.{axis} has {len(options)} values (need 8+)")
+    finally:
+        seed.SEEDS = old
 
 
 def installed(dirs, skills):
@@ -242,12 +284,14 @@ def main():
     skills = lint()
     g = run_guard_cases()
     h = run_hook_cases()
+    sl = run_slop_cases()
+    check_seed()
     check_commit_sizes()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:
         print(line)
-    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {len(errors)} errors, {len(warnings)} warnings")
+    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {len(errors)} errors, {len(warnings)} warnings")
     return 1 if errors else 0
 
 

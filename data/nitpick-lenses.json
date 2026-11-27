@@ -1,0 +1,209 @@
+{
+ "lenses": [
+  {
+   "id": "J-authz",
+   "question": "Who can call this? Can a caller reach another user's or tenant's row by changing an id? Is any admin path or default allow-all?",
+   "look_for": [
+    "\\b(get|post|put|patch|delete)\\(\\s*['\\\"]/",
+    "@(app|router|bp)\\.(route|get|post|put|patch|delete)",
+    "req\\.(params|query|body)\\.\\w*[iI]d\\b",
+    "params\\[:\\w*id\\]",
+    "\\b(findById|findByPk|get_object_or_404|findUnique|objects\\.get)\\(",
+    "WHERE\\s+id\\s*=",
+    "\\b(is_admin|isAdmin|role|roles|tenant_id|tenantId|org_id|orgId|owner_id|ownerId)\\b",
+    "\\b(AllowAny|permitAll|permit_all|skip_before_action|@PermitAll|public:\\s*true)\\b"
+   ]
+  },
+  {
+   "id": "J-input-limits",
+   "question": "Is every size, count, page, depth and pattern from the caller bounded: body, upload, pagination, regex, archive, recursion?",
+   "look_for": [
+    "\\b(limit|page_size|pageSize|per_page|perPage|take|offset)\\b",
+    "(maxBodyLength|bodyParser|client_max_body_size|MAX_CONTENT_LENGTH|maxFileSize|multer|upload)",
+    "(re\\.compile|new RegExp|RegExp\\()",
+    "\\b(zipfile|tarfile|extractall|unzip|gunzip|decompress|inflate)\\b",
+    "(JSON\\.parse|json\\.loads|yaml\\.safe_load|xml\\.(etree|dom)|parseString)",
+    "\\b(recursive|recurse|depth|walk)\\b",
+    "\\.read\\(\\)|readFileSync|readAll"
+   ]
+  },
+  {
+   "id": "J-memory",
+   "question": "Does any cache, list, listener, stream, file handle, thread or task grow without bound or stay open?",
+   "look_for": [
+    "\\b(cache|memo|registry|_store|buffer)\\s*[:=]\\s*(\\{\\}|\\[\\]|new Map|dict\\(|\\[\\])",
+    "^\\s*(?:self\\.|this\\.)?_?\\w*(?:cache|registry|buffer|seen|pending)\\w*\\.(append|push|add|set)\\(",
+    "\\b(setInterval|addEventListener|\\.on\\(|subscribe\\()",
+    "\\b(open|createReadStream|createWriteStream|fopen|os\\.Open|socket)\\(",
+    "\\bgo func\\b|\\bThread\\(|new Worker\\(|asyncio\\.create_task|spawn\\(",
+    "\\b(lru_cache|cache\\()\\s*$|maxsize\\s*=\\s*None",
+    "\\bglobal\\s+\\w+|static\\s+(final\\s+)?(List|Map|Set)"
+   ]
+  },
+  {
+   "id": "J-concurrency",
+   "question": "What happens when two requests run this at once: race, double submit, lost update, missing transaction?",
+   "look_for": [
+    "\\b(transaction|atomic|BEGIN|COMMIT|SAVEPOINT|FOR UPDATE)\\b",
+    "\\b(lock|mutex|Mutex|RLock|synchronized|semaphore)\\b",
+    "\\b\\w+\\s*(\\+|-)=\\s*\\d",
+    "\\b(balance|stock|inventory|quantity|count|counter|seats)\\b",
+    "\\b(upsert|ON CONFLICT|get_or_create|findOrCreate|INSERT .* SELECT)\\b",
+    "[iI]dempotency|idempotent",
+    "\\bif\\s*\\(?\\s*!?\\s*(await\\s+)?\\w*(exists|find)\\w*\\("
+   ]
+  },
+  {
+   "id": "J-error-paths",
+   "question": "What state is left when a step fails halfway: swallowed error, partial write, retry without idempotency?",
+   "look_for": [
+    "except\\s*:|except\\s+Exception\\s*:|except\\s+BaseException",
+    "catch\\s*\\(\\s*\\w*\\s*\\)\\s*\\{\\s*\\}|catch\\s*\\{\\s*\\}",
+    "\\.catch\\(\\s*\\(\\)\\s*=>\\s*(\\{\\s*\\}|null|undefined)\\)",
+    "^\\s*pass\\s*$",
+    "\\b(retry|retries|backoff|attempts)\\b",
+    "\\b_\\s*=\\s*err\\b|if err != nil \\{\\s*\\}",
+    "\\brescue\\b(?!.*raise)",
+    "\\bfinally\\b"
+   ]
+  },
+  {
+   "id": "J-data-loss",
+   "question": "Can this delete, truncate or overwrite data with no way back? Does every migration run forward, back, forward?",
+   "look_for": [
+    "\\b(DROP\\s+(TABLE|COLUMN|INDEX)|TRUNCATE|DELETE\\s+FROM)\\b",
+    "\\b(ALTER\\s+TABLE|RENAME\\s+COLUMN|remove_column|drop_table|dropColumn|rename_column)\\b",
+    "ON\\s+DELETE\\s+CASCADE|onDelete:\\s*['\\\"]?cascade",
+    "\\brm\\s+-rf\\b|shutil\\.rmtree|fs\\.rm\\(|unlink\\(|os\\.remove\\(",
+    "open\\([^)]*['\\\"]w['\\\"]|writeFileSync|overwrite\\s*[:=]\\s*true",
+    "(^|/)migrations?/",
+    "\\b(destroy_all|deleteMany|delete_many|bulk_delete)\\b"
+   ]
+  },
+  {
+   "id": "J-injection",
+   "question": "Does a caller string reach SQL, shell, a path, a template, a fetched URL or a deserializer?",
+   "look_for": [
+    "(execute|query|raw)\\(\\s*f?['\\\"`].*(\\{|\\$\\{|%s|\\+)",
+    "['\\\"`]\\s*\\+\\s*(req|request|params|input|user)",
+    "shell\\s*=\\s*True|os\\.system\\(|subprocess\\.\\w+\\(.*\\+|child_process|exec\\(|execSync\\(",
+    "\\beval\\(|new Function\\(",
+    "(path\\.join|os\\.path\\.join|open|sendFile|readFile)\\(.*(req|request|params|query|filename)",
+    "render_template_string|dangerouslySetInnerHTML|innerHTML\\s*=|v-html|\\|\\s*safe\\b|Markup\\(",
+    "pickle\\.loads|yaml\\.load\\((?!.*SafeLoader)|ObjectInputStream|unserialize\\(|Marshal\\.load",
+    "(fetch|axios\\.\\w+|requests\\.(get|post)|urlopen|http\\.Get)\\(\\s*(req|request|params|url|target|input)"
+   ]
+  },
+  {
+   "id": "J-secrets-pii",
+   "question": "Do secrets or personal data reach logs, errors, URLs, analytics or the client?",
+   "look_for": [
+    "(console\\.(log|error)|logger\\.\\w+|log\\.\\w+|print\\(|println|fmt\\.Print)",
+    "\\b(password|passwd|secret|token|api_?key|private_?key|authorization|cookie|session)\\b",
+    "\\b(email|phone|ssn|dob|birth|address|card|iban|passport)\\b",
+    "(traceback|stack|\\.stack\\b|exc_info)",
+    "[?&](token|key|password|email)=",
+    "(AKIA[0-9A-Z]{16}|sk_live_|-----BEGIN [A-Z ]*PRIVATE KEY)"
+   ]
+  },
+  {
+   "id": "J-time-money-locale",
+   "question": "Are time zones, DST, rounding, currency, decimal separators and locale handled?",
+   "look_for": [
+    "new Date\\(|Date\\.now\\(|datetime\\.now\\(\\)|datetime\\.utcnow|time\\.Now\\(|LocalDateTime",
+    "\\b(parseFloat|float\\(|Number\\(|toFixed|Math\\.round|round\\()",
+    "\\*\\s*100\\b|/\\s*100\\b",
+    "\\b\\w*(?i:price|amount|total|cost|fee|tax|balance)\\w*\\s*([-+*/]=?|=\\s*(parseFloat|float|Number)\\()",
+    "\\b(toLocaleString|strftime|strptime|Intl\\.|locale|timezone|tz)\\b",
+    "\\b(86400|3600|24\\s*\\*\\s*60)\\b"
+   ]
+  },
+  {
+   "id": "J-performance",
+   "question": "Does cost grow faster than input a user controls: N+1, O(n^2), a scan without an index?",
+   "look_for": [
+    "\\.(forEach|map|filter)\\(.*(await|find|query|get)\\(",
+    "await\\s+\\w+\\.(find|get|query|fetch)\\w*\\(",
+    "\\.(all|findAll|find_all|objects\\.all)\\(\\)|SELECT\\s+\\*",
+    "\\.(includes|indexOf|index|count)\\(|\\bin\\s+\\w+_list\\b",
+    "LIKE\\s+['\\\"]%|ORDER\\s+BY|GROUP\\s+BY",
+    "CREATE\\s+(UNIQUE\\s+)?INDEX|add_index|@@index|\\.index\\("
+   ]
+  },
+  {
+   "id": "J-timeouts",
+   "question": "Does every outbound call have a timeout, and does the system shed load when a dependency slows?",
+   "look_for": [
+    "\\b(fetch|axios|got|requests\\.(get|post|put|delete)|urlopen|http\\.(Get|Post)|HttpClient|grpc)\\b",
+    "\\btimeout\\b|AbortController|deadline|context\\.WithTimeout",
+    "Promise\\.all\\(|asyncio\\.gather\\(|WaitGroup",
+    "\\b(pool|maxConnections|pool_size|concurrency|queue|rate_?limit|backpressure)\\b",
+    "while\\s*\\(?\\s*(true|True|1)\\s*\\)?"
+   ]
+  },
+  {
+   "id": "J-supply-chain",
+   "question": "Is each new dependency needed, pinned, maintained, licensed for this use, and free of install scripts?",
+   "look_for": [
+    "(package\\.json|requirements.*\\.txt|pyproject\\.toml|go\\.mod|Cargo\\.toml|Gemfile|pom\\.xml|build\\.gradle|composer\\.json)",
+    "['\\\"]\\s*[\\^~*]|['\\\"]latest['\\\"]|>=\\s*\\d",
+    "\\b(postinstall|preinstall|install_requires)\\b",
+    "curl\\s+[^|]*\\|\\s*(sh|bash)",
+    "git\\+|github:|https?://.*\\.tgz",
+    "--index-url|--extra-index-url|registry\\s*="
+   ]
+  },
+  {
+   "id": "J-config-defaults",
+   "question": "When config is missing, is the default the safe value: debug off, no CORS wildcard, TLS verified?",
+   "look_for": [
+    "DEBUG\\s*=\\s*True|debug\\s*:\\s*true|NODE_ENV\\s*!==?\\s*['\\\"]production",
+    "Access-Control-Allow-Origin['\\\"]?\\s*[:,]\\s*['\\\"]\\*|origin\\s*:\\s*['\\\"]?\\*|cors\\(\\s*\\)|allow_origins\\s*=\\s*\\[\\s*['\\\"]\\*",
+    "verify\\s*=\\s*False|rejectUnauthorized\\s*:\\s*false|InsecureSkipVerify|NODE_TLS_REJECT_UNAUTHORIZED",
+    "0\\.0\\.0\\.0",
+    "(process\\.env\\.\\w+\\s*(\\|\\||\\?\\?)|os\\.getenv\\(\\s*['\\\"]\\w+['\\\"]\\s*,|os\\.environ\\.get\\(\\s*['\\\"]\\w+['\\\"]\\s*,)",
+    "(secure|httpOnly)\\s*:\\s*false|SameSite=None",
+    "\\b(admin|changeme|password|secret)['\\\"]\\s*[,)]"
+   ]
+  },
+  {
+   "id": "J-observability",
+   "question": "When this breaks in production, what signal fires, and does it say what broke and where?",
+   "look_for": [
+    "\\b(logger|log|logging|console)\\.(error|warn|exception)",
+    "\\b(metrics?|counter|histogram|gauge|statsd|prometheus)\\b",
+    "\\b(span|trace|tracer|opentelemetry|sentry|captureException)\\b",
+    "status\\(\\s*5\\d\\d\\s*\\)|HTTP_5\\d\\d|\\b(?:status|code)\\W{0,3}500\\b",
+    "['\\\"](error|failed|something went wrong)['\\\"]",
+    "except.*:\\s*$|catch\\s*\\("
+   ]
+  },
+  {
+   "id": "J-a11y-ux-errors",
+   "question": "Can a user see what went wrong and recover, by keyboard and screen reader, on every error state?",
+   "look_for": [
+    "<div[^>]*onClick|<span[^>]*onClick",
+    "<img(?![^>]*\\balt=)",
+    "<input(?![^>]*(aria-label|id=))",
+    "\\baria-\\w+",
+    "outline\\s*:\\s*(none|0)",
+    "tabIndex=\\{?['\\\"]?-?[1-9]",
+    "(Something went wrong|An error occurred|Error:?\\s*['\\\"]\\s*\\+|alert\\()",
+    "\\bdisabled\\b|placeholder="
+   ]
+  },
+  {
+   "id": "J-tests",
+   "question": "Would each new test fail if the behavior it names broke?",
+   "look_for": [
+    "toBeDefined\\(\\)|toBeTruthy\\(\\)|not\\.toBeNull\\(\\)|assert\\s+True\\b|assertIsNotNone|assert\\s+\\w+\\s*$",
+    "\\.(skip|only)\\(|@pytest\\.mark\\.skip|xit\\(|xdescribe\\(|t\\.Skip\\(",
+    "\\b(mock|jest\\.mock|vi\\.mock|patch\\(|MagicMock|sinon\\.stub)\\b",
+    "toMatchSnapshot|toMatchInlineSnapshot",
+    "\\b(sleep|waitForTimeout|setTimeout)\\(",
+    "expect\\(.*\\)\\.not\\.toThrow\\(\\)",
+    "\\b(retries|retry|flaky)\\b"
+   ]
+  }
+ ]
+}

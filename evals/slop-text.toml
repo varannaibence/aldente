@@ -1,0 +1,273 @@
+# Text slop cases: a file path and its content, and the exact pattern ids `aldente slop --text` must report.
+# Every pattern in data/slop-text.json needs a case where it fires; quiet cases (expect = []) guard honest text.
+
+[[case]]
+name = "en landing page full of hype"
+path = "copy/landing.md"
+content = '''
+# Invoicing for small teams
+
+In today's fast-paced world, billing should be seamless. Unlock the power of automation and take your finances to the next level.
+
+Whether you're a freelancer or a growing agency, our robust platform has you covered.
+'''
+expect = ["Z-fast-paced", "Z-seamless", "Z-unlock", "Z-next-level", "Z-whether-or", "Z-robust"]
+
+[[case]]
+name = "en landing page rewritten with facts"
+path = "copy/landing.md"
+content = '''
+# Invoicing for small teams
+
+Send an invoice from the order page in one click. VAT is filled in from the customer's tax number.
+
+Unlock your account from the email link if you enter the wrong password 5 times. Each user journey is listed in e2e/journeys.
+'''
+expect = []
+
+[[case]]
+name = "en marketing with inflated verbs and metaphors"
+path = "copy/about.md"
+content = '''
+We delve into your data to empower teams. Our cutting-edge engine is a testament to craft.
+
+Leveraging AI, we utilize a holistic approach in the ever-evolving landscape.
+
+Harness the power of reports. Let's dive in. Search plays a crucial role in every workflow.
+'''
+expect = ["Z-delve", "Z-elevate", "Z-hype-words", "Z-tapestry", "Z-leverage", "Z-utilize", "Z-landscape", "Z-unlock", "Z-embark-dive", "Z-crucial-role"]
+
+[[case]]
+name = "en pitch with false contrast and hype question"
+path = "copy/pricing.md"
+content = '''
+Ready to transform how you bill clients?
+
+This is not just a calendar but a scheduling brain. Join us as we embark on a bold journey.
+'''
+expect = ["Z-hype-question", "Z-not-just", "Z-embark-dive"]
+
+[[case]]
+name = "en reply-style text with opener, frame, recap and closing"
+path = "docs/faq.md"
+content = '''
+Great question! It's worth noting that the cache is cleared on deploy.
+
+In summary, restart the worker after each release. Let me know if you need anything else.
+'''
+expect = ["Z-chat-opener", "Z-worth-noting", "Z-in-summary", "Z-closing-offer"]
+
+[[case]]
+name = "finance, statistics, travel and media terms"
+path = "docs/glossary.md"
+content = '''
+The leverage ratio is debt divided by equity. A leveraged buyout funds 70% with debt.
+
+We report robust standard errors clustered by firm. Passengers embark at gate B12.
+
+The trial reached its pivotal endpoint. Paramount+ is listed under streaming partners.
+'''
+expect = []
+
+[[case]]
+name = "game and graphics copy"
+path = "docs/levels.md"
+content = '''
+Reach 500 points to advance to the next level. Clearing the boss unlocks the next level.
+
+The floor uses a seamless texture tiled every 4 m. The ever green forest map loads in 2 s.
+'''
+expect = []
+
+[[case]]
+name = "real confirm dialogs"
+path = "src/locales/en.json"
+content = '''
+{
+  "exportConfirm": "Want to export this report as CSV?",
+  "submitConfirm": "Ready to submit your application? You can edit it until 18:00.",
+  "deleteConfirm": "Delete invoice 12? This cannot be undone."
+}
+'''
+expect = []
+
+[[case]]
+name = "real error message with a next step"
+path = "src/locales/en.json"
+content = '''
+{
+  "saveFailed": "Something went wrong while saving invoice 12. Check your connection and retry.",
+  "authExpired": "Your session expired after 30 minutes. Sign in again to keep editing."
+}
+'''
+expect = []
+
+[[case]]
+name = "bare error in a locale file"
+path = "src/locales/en.json"
+content = '''
+{
+  "genericError": "Something went wrong"
+}
+'''
+expect = ["Z-oops"]
+
+[[case]]
+name = "en error copy with oops in code"
+path = "src/errors.ts"
+content = '''
+export const saveFailed = "Oops! Something went wrong!!";
+'''
+expect = ["Z-oops", "Z-exclaim"]
+
+[[case]]
+name = "error copy in code with a next step"
+path = "src/errors.ts"
+content = '''
+// Oops, this comment is not user text and is not scanned.
+export const saveFailed = "Could not save invoice 12. Check your connection, then press Retry.";
+'''
+expect = []
+
+[[case]]
+name = "commit message with inflated verbs"
+path = "commit-msg.txt"
+content = '''Leverage new cache layer to make checkout more robust and improve the speed
+
+This PR introduces a cache. It utilizes Redis.
+'''
+expect = ["Z-commit-subject", "Z-leverage", "Z-robust", "Z-pr-frame", "Z-utilize"]
+
+[[case]]
+name = "plain commit message"
+path = "commit-msg.txt"
+content = '''Reject expired coupons at checkout
+
+Coupons past valid_until were applied: the check used local time.
+Verified: npx vitest run src/cart (42 passed).
+'''
+expect = []
+
+[[case]]
+name = "bold-label bullets and adjective triplet"
+path = "docs/features.md"
+content = '''
+Fast, simple, and secure invoicing.
+
+- **Speed**: invoices render quickly.
+- **Security**: data is protected.
+'''
+expect = ["Z-adjective-triplet", "Z-bold-label"]
+
+[[case]]
+name = "inline report labels and plain bullets"
+path = "docs/release.md"
+content = '''
+**Result** invoices export as CSV.
+
+- **Changed** `src/export.ts` writes one row per invoice.
+- Export of 10 000 rows takes 1.2 s, was 9 s.
+'''
+expect = []
+
+[[case]]
+name = "em dashes stacked in one paragraph"
+path = "docs/guide.md"
+content = '''
+The importer reads CSV files — including large ones — and writes rows in batches — 500 at a time.
+'''
+expect = ["Z-em-dash"]
+
+[[case]]
+name = "one em dash per paragraph stays quiet in English"
+path = "docs/guide.md"
+content = '''
+The importer reads CSV files — up to 2 GB.
+
+Rows are written in batches of 500 — see `import.ts:40`.
+'''
+expect = []
+
+[[case]]
+name = "hu ui strings with calques"
+path = "src/copy.ts"
+content = '''
+export const hero = {
+  title: "Zökkenőmentes számlázás, egyedülálló élmény",
+  subtitle: "Új szintre emeli a vállalkozásod. Tökéletes választás mindenkinek.",
+};
+'''
+expect = ["Z-hu-zokkenomentes", "Z-hu-egyedulallo", "Z-hu-uj-szint", "Z-hu-tokeletes"]
+
+[[case]]
+name = "hu ui strings plain"
+path = "src/copy.ts"
+content = '''
+export const invoice = {
+  save: "Számla mentése",
+  error: "Nem sikerült menteni a számlát. Ellenőrizd a kapcsolatot, majd próbáld újra.",
+  empty: "Még nincs számlád. Hozd létre az elsőt a rendelés oldaláról.",
+};
+'''
+expect = []
+
+[[case]]
+name = "hu email with frame and closing"
+path = "emails/onboarding-hu.txt"
+content = '''
+A mai rohanó világban fontos megjegyezni, hogy a számlázás nem csupán adminisztráció, hanem a vállalkozás alapja.
+
+Összességében elmondható, hogy megéri. Remélem, ez segít! Ne habozz keresni minket.
+'''
+expect = ["Z-hu-rohano", "Z-hu-fontos-megjegyezni", "Z-hu-nem-csupan", "Z-hu-osszegezve", "Z-hu-closing"]
+
+[[case]]
+name = "hu marketing with inflated importance and calques"
+path = "copy/landing-hu.md"
+content = '''
+A pontos könyvelés kulcsfontosságú. Izgalmas lehetőség vár rád.
+
+A nap végén, ez egy játékváltó funkció — és garantáltan működik.
+'''
+expect = ["Z-hu-kulcsfontossagu", "Z-hu-izgalmas", "Z-hu-calque", "Z-hu-tokeletes", "Z-hu-em-dash"]
+
+[[case]]
+name = "hu reply-style opener"
+path = "docs/gyik.md"
+content = '''
+Remek kérdés! A gyorsítótár minden telepítéskor törlődik.
+
+Természetesen, a worker újraindul.
+'''
+expect = ["Z-hu-chat-opener"]
+
+[[case]]
+name = "hu honest copy"
+path = "docs/szamlazas.md"
+content = '''
+A számla a rendelésből készül, az ÁFA az adószám alapján töltődik ki.
+
+Összességében 12 számla késik – a lista a Kintlévőségek oldalon van. A jelentés minden nap 23:00-kor fut.
+
+A felhatalmazás lejárt. Jelentkezzen be újra, majd mentse a számlát. Érdemes tudni, hogy a piszkozat 7 napig megmarad.
+'''
+expect = []
+
+[[case]]
+name = "hu honest error and confirm"
+path = "src/locales/hu.json"
+content = '''
+{
+  "deleteConfirm": "Törli a 12-es számlát? Ez nem vonható vissza.",
+  "saveFailed": "Nem sikerült menteni a számlát. Ellenőrizze a kapcsolatot, majd próbálja újra."
+}
+'''
+expect = []
+
+[[case]]
+name = "english doc on a path containing hu, with one cafe, is not Hungarian"
+path = "docs/github.md"
+content = '''
+We met at a café to plan the release — then shipped it.
+'''
+expect = []

@@ -8,7 +8,6 @@ from pathlib import Path
 DATA = Path(__file__).resolve().parents[2] / "data" / "seed-axes.json"
 HOME = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "aldente"
 SEEDS, MOVES = HOME / "seeds.jsonl", HOME / "moves.jsonl"
-RECENT = 40
 rng = random.SystemRandom()
 
 
@@ -32,10 +31,7 @@ def roll(kind, keep=None, only=None, log=True):
     axes = json.loads(DATA.read_text())["axes"]
     if kind not in axes:
         raise SystemExit(f"unknown seed kind '{kind}'. Kinds: {', '.join(axes)}")
-    used = {}
-    for s in _read(SEEDS, RECENT):
-        for k, v in s.get("values", {}).items():
-            used.setdefault(k, set()).add(v)
+    recent = [r for r in _read(SEEDS, 500) if r.get("kind") == kind]
     keep = dict(keep or {})
     values = {}
     for axis, options in axes[kind].items():
@@ -44,7 +40,8 @@ def roll(kind, keep=None, only=None, log=True):
             continue
         if only and axis != only:
             continue
-        fresh = [o for o in options if o not in used.get(axis, set())] or options
+        window = {r["values"].get(axis) for r in recent[-(len(options) // 2):]} if len(options) > 1 else set()
+        fresh = [o for o in options if o not in window]
         values[axis] = rng.choice(fresh)
     if log:
         _append(SEEDS, {"t": int(time.time()), "kind": kind, "values": values})

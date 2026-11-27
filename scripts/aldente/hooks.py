@@ -5,6 +5,7 @@ from pathlib import Path
 
 import ci
 import gitdiff
+import slop
 from config import match
 import patterns as P
 
@@ -153,6 +154,11 @@ def stop(event, root, cfg):
     text = event.get("last_assistant_message") or last_assistant_text(event.get("transcript_path", ""))
     for q in questions(text or "")[:3]:
         problems.append(f"STOP-QUESTION [A6]: '{q[:120]}'. If the answer is a fact, find it; if the work is reversible, decide and say Decided:. Only an A4, A5 or A8 call may be asked, on one line: `Decision needed (A4:<item>|A5:<kind>|A8:stuck): <question> default: <pick>`.")
+    try:
+        for f in [f for f in slop.scan("text", "<reply>", list(enumerate(FENCE.sub("", text or "").split("\n"), 1))) if f[5]][:3]:
+            problems.append(f"STOP-SLOP [Z]: {f[3]} at reply line {f[2]}. {f[4]}")
+    except (OSError, ValueError) as e:
+        problems.append(f"aldente slop could not run on the reply ({e})")
     try:
         if gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() == "true":
             digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])

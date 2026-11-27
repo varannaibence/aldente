@@ -10,6 +10,9 @@ if sys.version_info < (3, 11):
 import checks
 import ci
 import patterns as P
+import afk
+import arena
+import nitpick
 import seed
 import slop
 import config
@@ -88,6 +91,15 @@ def main(argv=None):
     sd.add_argument("--no-log", action="store_true")
     sd.add_argument("--moves", action="store_true", help="list recently recorded creative moves")
     sd.add_argument("--record", help="record the main move of an answer you showed")
+    af = sub.add_parser("afk", help="unattended run helpers")
+    af.add_argument("action", choices=["scout", "log", "report"])
+    af.add_argument("fields", nargs="*", help="log: status=kept|reverted|parked|dropped what=... why=... sha=...; report: [date]")
+    ar = sub.add_parser("arena", help="arena helpers")
+    ar.add_argument("action", choices=["tally"])
+    ar.add_argument("dir")
+    nk = sub.add_parser("nitpick", help="nitpick helpers")
+    nk.add_argument("action", choices=["check"])
+    nk.add_argument("report")
     i = sub.add_parser("init", help="write an inferred aldente.toml, or print hook settings")
     i.add_argument("--hooks", action="store_true")
     a = ap.parse_args(argv)
@@ -117,6 +129,16 @@ def main(argv=None):
         return slop.run(root, cfg, kinds, a.paths, a.strict, base)
     if a.cmd == "seed":
         return seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record)
+    if a.cmd == "afk":
+        if a.action == "scout":
+            return afk.scout(root, cfg, base)
+        if a.action == "log":
+            return afk.log(root, a.fields)
+        return afk.report(root, a.fields[0] if a.fields else None)
+    if a.cmd == "arena":
+        return arena.tally(a.dir)
+    if a.cmd == "nitpick":
+        return nitpick.check(a.report)
     if a.cmd == "route":
         return route(root, cfg, base)
     if a.cmd == "hook":
