@@ -311,7 +311,7 @@ block = ["G15"]
 diff = '''
 diff --git a/src/pay.ts b/src/pay.ts
 @@ -1,0 +2 @@
-+const key = "sk_live_51Hx9aQ2eZvKYlo2Cabc"
++const key = "sk_live_Zq4Lm8Wt2Xv9"
 '''
 
 [[case]]
@@ -644,7 +644,7 @@ diff = '''
 diff --git a/docker-compose.yml b/docker-compose.yml
 @@ -0,0 +1,2 @@
 +      GOTRUE_HOOK_CUSTOM_ACCESS_TOKEN_URI: "pg-functions://postgres/public/custom_access_token_hook"
-+      GOTRUE_HOOK_SEND_SMS_SECRETS: "v1,whsec_VGhpcyBpcyBhbiBleGFtcGxlIG9mIGEgc2hvcnRlciBCYXNlNjQgc3RyaW5n"
++      GOTRUE_HOOK_SEND_SMS_SECRETS: "v1,hook_VGhpcyBpcyBhbiBleGFtcGxlIG9mIGEgc2hvcnRlciBCYXNlNjQgc3RyaW5n"
 '''
 
 [[case]]
