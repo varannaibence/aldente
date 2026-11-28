@@ -13,6 +13,7 @@ import patterns as P
 import afk
 import arena
 import nitpick
+import quality
 import seed
 import slop
 import config
@@ -62,100 +63,81 @@ def route(root, cfg, base):
     return 0
 
 
+def _guard(a, root, cfg, base):
+    if a.diff:
+        findings = checks.scan(gitdiff.drop_moved(gitdiff.parse(Path(a.diff).read_text())), cfg, a.proof)
+        print("\n".join(checks.render(f) for f in findings) or "PASS guard")
+        return 1 if any(f.sev == "block" for f in findings) else 0
+    blocked, lines, _ = ci.guard(root, cfg, base, a.proof)
+    print("\n".join(lines) or "PASS guard")
+    return 1 if blocked else 0
+
+
+def _ci(a, root, cfg, base):
+    if a.only and a.only not in ("guard", "quality") and a.only not in cfg["commands"]:
+        print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
+        return 2
+    return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
+
+
+def _slop(a, root, cfg, base):
+    kinds = [k for k, on in (("ui", a.ui), ("text", a.text)) if on] or ["ui", "text"]
+    return slop.run(root, cfg, kinds, a.paths, a.strict, base)
+
+
+def _afk(a, root, cfg, base):
+    actions = {
+        "scout": lambda: afk.scout(root, cfg, base),
+        "log": lambda: afk.log(root, a.fields),
+        "report": lambda: afk.report(root, a.fields[0] if a.fields else None),
+    }
+    return actions[a.action]()
+
+
+def _hook(a, root, cfg, base):
+    if a.event == "session-start":
+        return hooks.session_start(PACK / "skills" / "aldente" / "SKILL.md")
+    try:
+        event = json.loads(sys.stdin.read() or "{}", strict=False)
+    except ValueError as e:
+        print(f"aldente hook: unreadable event JSON ({e}); skipping", file=sys.stderr)
+        return 0
+    top = gitdiff.git(Path(event.get("cwd") or root), "rev-parse", "--show-toplevel", check=False).strip()
+    root = Path(top) if top else Path(event.get("cwd") or root)
+    return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, config.load(root, infer=False))
+
+
+BASE = [("--base", {})]
+PROOF = [("--proof", {"default": "", "help": "extra text with Proof:/Justification: lines"})]
+COMMANDS = {
+    "guard": ("scan the diff for cheats and bloat", _guard, BASE + PROOF + [("--diff", {"help": "scan a unified diff file instead of git"})]),
+    "ci": ("guard, quality, then the project commands, fail-fast", _ci, BASE + PROOF + [("--only", {}), ("--fast", {"action": "store_true", "help": "guard, quality, lint and typecheck only"})]),
+    "route": ("size the change and list stages and risk checks", lambda a, r, c, b: route(r, c, b), BASE),
+    "quality": ("function length, nesting, params, branches, duplication; blocks only new or worse", lambda a, r, c, b: quality.run(r, c, b, a.all), BASE + [("--all", {"action": "store_true", "help": "report hotspots in every tracked file (advisory)"})]),
+    "slop": ("find AI-looking UI and text patterns", _slop, BASE + [("paths", {"nargs": "*", "help": "files or dirs; '-' reads stdin; none = changed lines"}), ("--ui", {"action": "store_true"}), ("--text", {"action": "store_true"}), ("--strict", {"action": "store_true", "help": "exit 1 on any finding"})]),
+    "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
+    "afk": ("unattended improvement run", _afk, BASE + [("action", {"choices": ["scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
+    "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
+    "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
+    "hook": ("harness hooks (JSON on stdin)", _hook, [("event", {"choices": ["pre-tool", "stop", "session-start"]})]),
+    "init": ("write an inferred aldente.toml, or print hook settings", lambda a, r, c, b: init.print_hooks() if a.hooks else init.write(r), [("--hooks", {"action": "store_true"})]),
+}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="aldente")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    g = sub.add_parser("guard", help="scan the diff for cheats and bloat")
-    g.add_argument("--base")
-    g.add_argument("--diff", help="scan a unified diff file instead of git")
-    g.add_argument("--proof", default="", help="extra text with Proof:/Justification: lines")
-    c = sub.add_parser("ci", help="guard, then the project commands, fail-fast")
-    c.add_argument("--base")
-    c.add_argument("--only")
-    c.add_argument("--fast", action="store_true", help="guard, lint and typecheck only")
-    c.add_argument("--proof", default="", help="extra text with Proof:/Justification: lines")
-    r = sub.add_parser("route", help="size the change and list stages and risk checks")
-    r.add_argument("--base")
-    h = sub.add_parser("hook", help="harness hooks (JSON on stdin)")
-    h.add_argument("event", choices=["pre-tool", "stop", "session-start"])
-    sl = sub.add_parser("slop", help="find AI-looking UI and text patterns (advisory unless --strict)")
-    sl.add_argument("paths", nargs="*", help="files or dirs; '-' reads text from stdin; none = changed lines")
-    sl.add_argument("--ui", action="store_true")
-    sl.add_argument("--text", action="store_true")
-    sl.add_argument("--strict", action="store_true", help="exit 1 on any finding")
-    sl.add_argument("--base")
-    sd = sub.add_parser("seed", help="roll random creative axes that avoid recent picks")
-    sd.add_argument("kind", nargs="?", default="idea")
-    sd.add_argument("--keep", action="append", help="axis=value to hold fixed")
-    sd.add_argument("--only", help="reroll just this axis")
-    sd.add_argument("--no-log", action="store_true")
-    sd.add_argument("--moves", action="store_true", help="list recently recorded creative moves")
-    sd.add_argument("--record", help="record the main move of an answer you showed")
-    af = sub.add_parser("afk", help="unattended run helpers")
-    af.add_argument("action", choices=["scout", "log", "report"])
-    af.add_argument("fields", nargs="*", help="log: status=kept|reverted|parked|dropped what=... why=... sha=...; report: [date]")
-    ar = sub.add_parser("arena", help="arena helpers")
-    ar.add_argument("action", choices=["tally"])
-    ar.add_argument("dir")
-    nk = sub.add_parser("nitpick", help="nitpick helpers")
-    nk.add_argument("action", choices=["check"])
-    nk.add_argument("report")
-    i = sub.add_parser("init", help="write an inferred aldente.toml, or print hook settings")
-    i.add_argument("--hooks", action="store_true")
+    for name, (help_text, handler, args) in COMMANDS.items():
+        p = sub.add_parser(name, help=help_text)
+        for flag, opts in args:
+            p.add_argument(flag, **opts)
+        p.set_defaults(handler=handler)
     a = ap.parse_args(argv)
-
     root = root_dir()
     cfg = config.load(root)
-    base = getattr(a, "base", None) or cfg["project"]["base"]
-    if a.cmd == "guard":
-        if a.diff:
-            files = gitdiff.drop_moved(gitdiff.parse(Path(a.diff).read_text()))
-            findings = checks.scan(files, cfg, a.proof)
-            for f in findings:
-                print(checks.render(f))
-            return 1 if any(f.sev == "block" for f in findings) else 0
-        blocked, lines, _ = ci.guard(root, cfg, base, a.proof)
-        print("\n".join(lines) or "PASS guard")
-        return 1 if blocked else 0
-    if cfg.get("_error"):
+    if cfg.get("_error") and a.cmd != "hook":
         print(f"WARN {cfg['_error']}", file=sys.stderr)
-    if a.cmd == "ci":
-        if a.only and a.only != "guard" and a.only not in cfg["commands"]:
-            print(f"aldente ci: no command named '{a.only}'. Known: guard, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
-            return 2
-        return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
-    if a.cmd == "slop":
-        kinds = [k for k, on in (("ui", a.ui), ("text", a.text)) if on] or ["ui", "text"]
-        return slop.run(root, cfg, kinds, a.paths, a.strict, base)
-    if a.cmd == "seed":
-        return seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record)
-    if a.cmd == "afk":
-        if a.action == "scout":
-            return afk.scout(root, cfg, base)
-        if a.action == "log":
-            return afk.log(root, a.fields)
-        return afk.report(root, a.fields[0] if a.fields else None)
-    if a.cmd == "arena":
-        return arena.tally(a.dir)
-    if a.cmd == "nitpick":
-        return nitpick.check(a.report)
-    if a.cmd == "route":
-        return route(root, cfg, base)
-    if a.cmd == "hook":
-        if a.event == "session-start":
-            return hooks.session_start(PACK / "skills" / "aldente" / "SKILL.md")
-        try:
-            event = json.loads(sys.stdin.read() or "{}", strict=False)
-        except ValueError as e:
-            print(f"aldente hook: unreadable event JSON ({e}); skipping", file=sys.stderr)
-            return 0
-        root = Path(event.get("cwd") or root)
-        top = gitdiff.git(root, "rev-parse", "--show-toplevel", check=False).strip()
-        root = Path(top) if top else root
-        cfg = config.load(root, infer=False)
-        return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, cfg)
-    if a.cmd == "init":
-        return init.print_hooks() if a.hooks else init.write(root)
+    return a.handler(a, root, cfg, getattr(a, "base", None) or cfg["project"]["base"])
 
 
 if __name__ == "__main__":

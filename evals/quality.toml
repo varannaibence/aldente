@@ -1,0 +1,356 @@
+# Metric cases: expect = {function: [lines, nesting, params, branches]}.
+# Ratchet case: a legacy hotspot nobody touched stays quiet, a touched one that did not get worse warns,
+# a worse one and a new one block.
+
+[[metric]]
+name = "python method with self, defaults, varargs and a bool chain"
+path = "a.py"
+expect = { m = [10, 5, 5, 8], tiny = [1, 0, 0, 0] }
+code = '''
+class A:
+    def m(self, a, b, c=1, *args, **kw):
+        if a:
+            for x in b:
+                if x and c or kw:
+                    while x:
+                        try:
+                            x -= 1
+                        except ValueError:
+                            pass
+        return a if b else c
+def tiny(): return 1
+'''
+
+[[metric]]
+name = "typescript: object-typed param counts once, strings with braces ignored"
+path = "a.ts"
+expect = { load = [9, 3, 3, 5], add = [3, 0, 2, 1] }
+code = '''
+export async function load(user: User, opts: { a: number, b: string }, retries = 3): Promise<void> {
+  if (!user) return;
+  for (const x of items) {
+    if (x.a && x.b) {
+      try { await go(x) } catch (e) { log(e) }
+    }
+  }
+  const s = "if { while } ? ";
+}
+const add = (a, b) => {
+  return a > b ? a : b;
+};
+'''
+
+[[metric]]
+name = "go method: the receiver is not a parameter"
+path = "a.go"
+expect = { Handle = [5, 1, 2, 1] }
+code = '''
+func (s *Server) Handle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
+		return
+	}
+}
+'''
+
+[[metric]]
+name = "rust: generics with commas are one parameter"
+path = "a.rs"
+expect = { parse = [6, 2, 2, 2] }
+code = '''
+pub fn parse<T: Into<String>>(a: Vec<u8>, b: HashMap<K, V>) -> Result<T> {
+    for x in a {
+        if x == 0 { return Err(e) }
+    }
+    Ok(t)
+}
+'''
+
+[[metric]]
+name = "tsx: destructured props with braces in the signature; JSX braces are not nesting"
+path = "a.tsx"
+expect = { Panel = [12, 1, 1, 1] }
+code = '''
+export function Panel({
+  title,
+  onClose,
+}: {
+  title: string;
+  onClose: () => void;
+}) {
+  if (!title) {
+    return null;
+  }
+  return <div onClick={() => onClose()}>{title}</div>;
+}
+'''
+
+[[metric]]
+name = "ts: inline object types in a parameter and in the return type"
+path = "a.ts"
+expect = { record = [6, 1, 2, 2] }
+code = '''
+export async function record(input: Input & { actorId: string }, opts = {}): Promise<Result> & { calls: string[] } {
+  for (const c of input.calls) {
+    if (c) log(c);
+  }
+  return { calls: [] };
+}
+'''
+
+[[metric]]
+name = "tsx: a component whose only braces are object literals, JSX and callbacks has nesting 0"
+path = "a.tsx"
+expect = { Card = [12, 0, 1, 0] }
+code = '''
+export function Card({ items }: Props) {
+  const style = { margin: 0, inner: { pad: 1 } };
+  return (
+    <ul style={{ ...style }}>
+      {items.map((x) => (
+        <li key={x.id} onClick={() => { select(x); }}>
+          {x.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+'''
+
+[[metric]]
+name = "ts: generics after the name, arrow consts with a return type, parens in defaults, a forwardRef wrapper"
+path = "a.tsx"
+expect = { createAct = [3, 0, 2, 0], Stage = [3, 0, 1, 1], step = [4, 0, 0, 1], tick = [3, 1, 1, 1], Input = [3, 0, 2, 0] }
+code = '''
+function createAct<S>(store: S, name: string) {
+  return (fn: (s: S) => void) => fn(store);
+}
+export function Stage<S extends object>(props: StageProps<S>) {
+  return props.on ? <div /> : null;
+}
+const step = async (): Promise<Step> => {
+  const t = await next();
+  return t ?? fallback;
+};
+const tick = (time = performance.now()) => {
+  while (time > 0) { time--; }
+};
+const Input = forwardRef<HTMLInputElement, Props>((props, ref) => {
+  return <input ref={ref} {...props} />;
+});
+const total = (a + b) * 2;
+'''
+
+[[metric]]
+name = "ts: '?' inside regex literals, JSDoc and template text is not a branch; a ${} ternary is"
+path = "a.ts"
+expect = { slug = [4, 0, 2, 1] }
+code = '''
+/**
+ * Does it? Maybe: yes
+ * @param s - if (x) { ... }
+ */
+export function slug(s: string, on: boolean) {
+  const re = /^-?\d+(?:\.\d+)?$/;
+  return `${on ? s : ""}?a: {b}` + s.replace(/[?:]+/g, "");
+}
+'''
+
+[[metric]]
+name = "swift: init and init(preview:) pair (last wins), modifiers and attributes, closures are not nesting"
+path = "a.swift"
+expect = { init = [7, 1, 1, 1], load = [4, 1, 2, 1] }
+code = '''
+struct Row: View {
+    let title: String
+    init(title: String) {
+        self.title = title
+    }
+    init(preview: Bool) {
+        if preview {
+            self.title = "x"
+        } else {
+            self.title = ""
+        }
+    }
+    @MainActor fileprivate static func load(_ id: Int, into store: Store) async throws -> [Row] {
+        guard id > 0 else { return [] }
+        return try await store.fetch(id).map { Row(title: $0) }
+    }
+    var body: some View {
+        Text(title)
+    }
+}
+'''
+
+[[metric]]
+name = "go: a composite literal is not nesting"
+path = "a.go"
+expect = { Build = [10, 1, 1, 1] }
+code = '''
+func Build(n int) []Item {
+	items := []Item{
+		{Name: "a"},
+		{Name: "b"},
+	}
+	if n > 0 {
+		return items
+	}
+	return nil
+}
+'''
+
+[[metric]]
+name = "generated files are skipped: a .pb.go by name, a Go file by its header"
+path = "a.pb.go"
+expect = {}
+code = '''
+func (x *Msg) Reset() {
+	if x != nil {
+		*x = Msg{}
+	}
+}
+'''
+
+[[metric]]
+name = "generated by header"
+path = "b.go"
+expect = {}
+code = '''
+// Code generated by protoc-gen-go. DO NOT EDIT.
+package pb
+func Reset() {
+}
+'''
+
+[[metric]]
+name = "c-family: 'type name(' definitions; a prototype and calls are not functions"
+path = "a.cs"
+expect = { Sum = [10, 2, 2, 3] }
+code = '''
+public static int Sum(int[] xs, Func<int, bool> keep)
+{
+    int Helper(int a);
+    var total = 0;
+    foreach (var x in xs) {
+        if (keep(x) && x > 0) { total += x; }
+    }
+    Console.WriteLine(total);
+    return total;
+}
+'''
+
+[ratchet]
+expect = ["quality/nesting WARN touched", "quality/nesting FAIL worse", "quality/params FAIL fresh"]
+
+[ratchet.base]
+"legacy.py" = '''
+def legacy(a):
+    if a:
+        for x in a:
+            if x:
+                while x:
+                    try:
+                        x -= 1
+                    except ValueError:
+                        pass
+'''
+"touched.py" = '''
+def touched(a):
+    if a:
+        for x in a:
+            if x:
+                while x:
+                    try:
+                        x -= 1
+                    except ValueError:
+                        pass
+'''
+"worse.py" = '''
+def worse(a):
+    if a:
+        for x in a:
+            if x:
+                while x:
+                    try:
+                        x -= 1
+                    except ValueError:
+                        pass
+'''
+
+[ratchet.head]
+"touched.py" = '''
+def touched(a):
+    if a:
+        for x in a:
+            if x:
+                while x:
+                    try:
+                        x -= 2
+                    except ValueError:
+                        pass
+'''
+"worse.py" = '''
+def worse(a):
+    if a:
+        for x in a:
+            if x:
+                while x:
+                    try:
+                        with open(x) as f:
+                            x -= 1
+                    except ValueError:
+                        pass
+'''
+"fresh.py" = '''
+def fresh(a, b, c, d, e, f, g):
+    return a + b + c + d + e + f + g
+'''
+
+# Two classes with a method of the same name: each is compared with its own past, not its namesake.
+[overload]
+expect = ["quality/nesting FAIL __init__", "quality/nesting WARN __init__"]
+
+[overload.base]
+"x.py" = '''
+class A:
+    def __init__(self, a):
+        pass
+
+
+class B:
+    def __init__(self, a):
+        if a:
+            for x in a:
+                if x:
+                    while x:
+                        try:
+                            x -= 1
+                        except ValueError:
+                            pass
+'''
+
+[overload.head]
+"x.py" = '''
+class A:
+    def __init__(self, a):
+        if a:
+            for x in a:
+                if x:
+                    while x:
+                        try:
+                            x -= 1
+                        except ValueError:
+                            pass
+
+
+class B:
+    def __init__(self, a):
+        if a:
+            for x in a:
+                if x:
+                    while x:
+                        try:
+                            x -= 2
+                        except ValueError:
+                            pass
+'''

@@ -11,12 +11,12 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
-checks, config, gitdiff, hooks, slop, seed = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks", "slop", "seed"))
+checks, config, gitdiff, hooks, slop, seed, quality = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks", "slop", "seed", "quality"))
 
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
-    "scripts/selfcheck.py", "scripts/aldente/*.py", "evals/*.toml", "data/*.json",
+    "scripts/selfcheck.py", "scripts/aldente/*.py", "evals/*.toml", "evals/*.py", "data/*.json",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
 REQUIREMENTS = {
@@ -32,7 +32,7 @@ STOP = set("a an and the or of to in on for with when use is are be by as it its
 RULE_ID = re.compile(r"^\s*(?:-|\d+\.)\s+(?:\*\*)?([A-Z]\d{1,2})\b")
 CITED = re.compile(r"(?<![\w-])([A-Z]\d{1,2})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk"}
+LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
@@ -248,6 +248,33 @@ def check_commit_sizes():
         fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
 
 
+def check_quality():
+    cases = tomllib.loads((PACK / "evals" / "quality.toml").read_text())
+    for c in cases["metric"]:
+        got = {f.name: [f.lines, f.nesting, f.params, f.branches] for f in quality.functions(c["path"], c["code"])}
+        if got != c["expect"]:
+            fail("E7", f"quality metrics '{c['name']}': want {c['expect']}, got {got}")
+    for key in ("ratchet", "overload"):
+        ratchet_case(key, cases[key])
+
+
+def ratchet_case(key, case):
+    import subprocess
+    r = Path(tempfile.mkdtemp())
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, capture_output=True, text=True)
+    g("init", "-q", "-b", "main")
+    for name, text in case["base"].items():
+        (r / name).write_text(text)
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    for name, text in case["head"].items():
+        (r / name).write_text(text)
+    findings, _ = quality.check(r, json.loads(json.dumps(config.DEFAULTS)), "main")
+    got = sorted(f.split(" | ")[0].split(" ", 1)[1] + " " + f.split("WHAT ")[1].split("(")[0] for f in findings)
+    if got != sorted(case["expect"]):
+        fail("E7", f"quality {key}: want {sorted(case['expect'])}, got {got}")
+
+
 def check_seed():
     old = seed.SEEDS
     seed.SEEDS = Path(tempfile.mkdtemp()) / "seeds.jsonl"
@@ -287,6 +314,7 @@ def main():
     sl = run_slop_cases()
     check_seed()
     check_commit_sizes()
+    check_quality()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:

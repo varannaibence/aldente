@@ -5,6 +5,7 @@ from pathlib import Path
 
 import checks
 import gitdiff
+import quality
 
 WHERE = re.compile(r"(?<![\w/.:])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z]{1,5}):(\d+)")
 FIX = {
@@ -44,37 +45,46 @@ def gate_line(name, cmd, rc, output, log, extra=""):
             f" | NOT editing the check, skipping, retrying | EVIDENCE {log}; reproduce: aldente ci --only {name}")
 
 
+def _gates(root, cfg, base, proof_text):
+    """Built-in gates in order. Each returns (blocked, lines)."""
+    yield "guard", guard(root, cfg, base, proof_text)[:2]
+    yield "quality", quality.check(root, cfg, base)[::-1]
+
+
+def _command(name, cmd, root, reports):
+    """Run one project command; a test that fails then passes is FLAKY, still red. Returns 0 or 1."""
+    rc, out, secs, log = run_command(name, cmd, root, reports)
+    if rc and name == "test" and run_command(name + "-rerun", cmd, root, reports)[0] == 0:
+        print(f"GATE ci/test FLAKY | WHAT `{cmd}` failed, then passed on rerun | FIX find the nondeterminism (time, order, shared state, network) and remove it"
+              f" | NOT retries, sleeps, longer timeouts | EVIDENCE {log}")
+        return 1
+    if rc:
+        print(gate_line(name, cmd, rc, out, log))
+        print("\n".join(out.strip().splitlines()[-40:]))
+        return 1
+    print(f"PASS {name} ({secs:.0f}s)")
+    return 0
+
+
 def run(root, cfg, base, only=None, fast=False, proof_text=""):
     reports = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente"
     reports.mkdir(parents=True, exist_ok=True)
     print(f"aldente ci: base {gitdiff.resolve_base(root, base) or '(none, whole tree)'}"
           + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
-    if only in (None, "guard"):
-        blocked, lines, _ = guard(root, cfg, base, proof_text)
+    for name, (blocked, lines) in _gates(root, cfg, base, proof_text):
+        if only not in (None, name):
+            continue
         for line in lines:
             print(line)
         if blocked:
             return 1
-        print("PASS guard")
-    commands = cfg["commands"]
-    stages = [only] if only and only != "guard" else ([] if only == "guard" else list(commands))
+        print(f"PASS {name}")
+    if only in ("guard", "quality"):
+        return 0
+    stages = [only] if only else [n for n in cfg["commands"] if not fast or n in FAST]
     for name in stages:
-        if fast and name not in FAST:
-            continue
-        cmd = commands.get(name)
-        if not cmd:
+        if not cfg["commands"].get(name):
             print(f"SKIP {name} (no command)")
-            continue
-        rc, out, secs, log = run_command(name, cmd, root, reports)
-        if rc != 0 and name == "test":
-            rc2, out2, _, _ = run_command(name + "-rerun", cmd, root, reports)
-            if rc2 == 0:
-                print(f"GATE ci/test FLAKY | WHAT `{cmd}` failed, then passed on rerun | FIX find the nondeterminism (time, order, shared state, network) and remove it"
-                      f" | NOT retries, sleeps, longer timeouts | EVIDENCE {log}")
-                return 1
-        if rc != 0:
-            print(gate_line(name, cmd, rc, out, log))
-            print("\n".join(out.strip().splitlines()[-40:]))
+        elif _command(name, cfg["commands"][name], root, reports):
             return 1
-        print(f"PASS {name} ({secs:.0f}s)")
     return 0

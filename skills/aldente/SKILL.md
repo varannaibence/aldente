@@ -34,6 +34,7 @@ description: Core working rules for any coding task in any language. Decide and 
 | a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
 | the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
 | the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
+| writing or refactoring functions, or a quality gate in aldente ci | aldente-quality |
 
 ## Size routing
 
@@ -53,7 +54,7 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 1. **Spec** (product owner). Write 1 to 7 acceptance criteria, each one observable outcome in one line ("GET /invoices?unpaid=1 returns only unpaid invoices"). Add `Assumed:` lines for each ambiguity you resolved. They live in the reply or PR body, never in a file.
 2. **Prove** (QA who distrusts the author). Write the test that encodes each criterion at the lowest level that can see it, and watch it fail for the right reason before you change source. For a bug, reproduce it first.
-3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green.
+3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-quality).
 4. **Review** (stranger paid per real bug). Run nonna.
 5. **UI** (impatient user on a cheap phone). Run aldente-ui-tester.
 6. **Done**. Apply R1.
