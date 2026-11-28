@@ -4,13 +4,13 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Fifteen skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+Sixteen skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
         -> Spec -> Prove (failing test) -> Build -> aldente ci -> Review (fresh agent) -> UI (real browser) -> Done
                                                        |
-                         guard (cheats, bloat) + lint + typecheck + tests, fail-fast, GATE lines
+                         guard (cheats, bloat) + quality ratchet + lint + typecheck + tests, fail-fast, GATE lines
 ```
 
 ## Skills
@@ -31,7 +31,8 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-unslop-text` | strip AI-sounding prose in English and Hungarian via `aldente slop --text` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
-| `aldente-afk` | unattended improvement run: small revertable commits on a side branch, morning report |
+| `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings) and keeps or rolls back each small commit |
+| `aldente-quality` | function length, nesting, params, branches and duplication; blocks only what a change adds or worsens |
 
 ## Install
 
@@ -82,7 +83,9 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
 | `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
-| `aldente afk scout\|log\|report` | candidates, ledger and morning report for unattended runs |
+| `aldente afk run [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed |
+| `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
+| `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
 | `python3 scripts/selfcheck.py` | lint the pack and run its guard and hook fixtures |
 
@@ -104,5 +107,6 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | O | aldente-arena | competing designs, blind judging |
 | J | aldente-nitpick | exhaustive audit |
 | Q | aldente-afk | unattended runs |
+| F | aldente-quality | the code quality ratchet |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |

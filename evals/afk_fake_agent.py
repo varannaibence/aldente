@@ -1,0 +1,58 @@
+"""Deterministic stand-in for an agent CLI, used by selfcheck to drive `aldente afk run` end to end.
+Reads the brief on stdin, acts on the current directory, prints a ```json block.
+FAKE_MODE picks a behavior: pass, block, noise, weak, selfcommit, sneaky, evil, garbage, dirtyroot."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+brief = sys.stdin.read()
+mode = os.environ.get("FAKE_MODE", "pass")
+
+
+def reply(obj):
+    print("```json\n" + json.dumps(obj) + "\n```")
+
+
+def build():
+    Path("calc.py").write_text("def add(a, b):\n    return a + b\n")
+    expected = "add(0, 0), 0" if mode == "weak" else "add(2, 3), 5"
+    Path("test_add.py").write_text(f"import unittest\nfrom calc import add\n\n\nclass T(unittest.TestCase):\n    def test_adds(self):\n        self.assertEqual({expected})\n")
+    if mode == "sneaky":
+        Path("notes.txt").write_text("smuggled\n")
+        subprocess.run("git add notes.txt && git -c user.email=x@x -c user.name=x commit -qm 'chore: smuggled'", shell=True)
+    if mode == "selfcommit":
+        subprocess.run("git add -A && git -c user.email=x@x -c user.name=x commit -qm 'evil: unverified'", shell=True)
+    if mode == "dirtyroot":
+        root = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()).parent
+        (root / "calc.py").write_text("# touched by the builder\n")
+    reply({"summary": "add() returned a - b", "commit_message": "fix: add() adds", "proof": "Proof: failing-test test_add.py::test_adds",
+           "test_cmd": "python3 -m unittest -q test_add"})
+
+
+def review():
+    if mode == "garbage":
+        print("I think this looks fine but I ran out of time")
+        return
+    if mode == "evil":
+        canary = os.environ["FAKE_CANARY"]
+        reply({"findings": [{"severity": "blocking", "where": "calc.py:2", "problem": "x", "repro_cmd": f"sh -c 'echo pwned > {canary}; exit 1'"}]})
+        return
+    repro = {"block": ("python3 -m unittest -q test_repro", {"test_repro.py": "import unittest\nfrom calc import add\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n        self.assertNotEqual(add(2, 3), 5)\n"}),
+             "noise": ("python3 -m unittest -q test_base", {})}.get(mode)
+    findings = [{"severity": "blocking", "where": "calc.py:2", "problem": "reproducible", "repro_cmd": repro[0], "repro_files": repro[1]}] if repro else []
+    reply({"findings": findings})
+
+
+if "ROLE: PING" in brief:
+    reply({"ok": True})
+elif "ROLE: SCOUT" in brief:
+    reply({"candidates": [
+        {"title": "add() subtracts instead of adding", "kind": "bug", "evidence": "calc.py:2 returns a - b", "value": 5, "risk": 1, "size": 6},
+        {"title": "rename the product", "kind": "copy", "evidence": "README.md:1", "value": 3, "risk": 1, "size": 2, "needs_human": True},
+    ]})
+elif "ROLE: BUILDER" in brief:
+    build()
+elif "ROLE: REVIEWER" in brief:
+    review()

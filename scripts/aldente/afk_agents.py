@@ -1,0 +1,132 @@
+"""Agent processes and agent-supplied commands for the AFK loop.
+Agents run as fresh process groups that die whole on timeout. A command an agent hands back (test_cmd, repro_cmd)
+is never run through a shell: it must be a known test runner, and on macOS it runs in a sandbox with no network
+that can write only inside its box."""
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
+META = re.compile(r"[;|&$`<>()\n\\]")
+RUNNERS = [
+    ["python3", "-m", "unittest"], ["python3", "-m", "pytest"], ["python", "-m", "unittest"], ["python", "-m", "pytest"], ["pytest"],
+    ["npx", "vitest"], ["npx", "jest"], ["npx", "playwright", "test"], ["pnpm", "vitest"], ["pnpm", "jest"], ["yarn", "vitest"], ["yarn", "jest"],
+    ["node", "--test"], ["go", "test"], ["cargo", "test"], ["swift", "test"], ["dart", "test"], ["flutter", "test"], ["mvn", "test"],
+    ["gradle", "test"], ["./gradlew", "test"], ["dotnet", "test"], ["bundle", "exec", "rspec"], ["rspec"], ["vendor/bin/phpunit"],
+]
+PROBE = 'ROLE: PING\nReply with exactly this and nothing else:\n```json\n{"ok": true}\n```'
+CANDIDATES = {
+    "builder": ["claude -p --permission-mode acceptEdits"],
+    "scouts": ["claude -p --permission-mode plan"],
+    "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
+}
+
+
+def call(cmd, prompt, cwd, timeout):
+    """One fresh agent process. Returns (parsed JSON dict or None, output text, exit code)."""
+    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
+        f.write(prompt)
+    uses_file = "{prompt_file}" in cmd
+    line = cmd.replace("{prompt_file}", shlex.quote(f.name))
+    try:
+        p = subprocess.Popen(line, shell=True, cwd=cwd, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        try:
+            out, _ = p.communicate(None if uses_file else prompt, timeout=max(1, timeout))
+            rc = p.returncode
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)
+            out, rc = (p.communicate()[0] or "") + f"\n[killed after {timeout:.0f}s]", 124
+    finally:
+        os.unlink(f.name)
+    return parse(out), out, rc
+
+
+def parse(out):
+    for block in reversed(JSON_BLOCK.findall(out or "")):
+        try:
+            data = json.loads(block)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return data
+    return None
+
+
+def works(cmd, cwd):
+    data, out, rc = call(cmd, PROBE, cwd, 60)
+    lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
+    errors = [l for l in lines if "rror" in l or "not logged" in l.lower() or "killed after" in l]
+    return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
+
+
+def _wanted(cfg, a):
+    """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
+    conf = cfg.get("afk") or {}
+    builder = a.builder or conf.get("builder")
+    installed = [c for c in CANDIDATES["reviewers"] if shutil.which(shlex.split(c)[0])]
+    return {
+        "builder": [builder] if builder else CANDIDATES["builder"],
+        "scouts": a.scout or conf.get("scouts") or CANDIDATES["scouts"],
+        "reviewers": a.reviewer or conf.get("reviewers") or installed,
+    }
+
+
+def choose(cfg, a, cwd):
+    """Pick agents and prove each answers before any branch exists. Raises SystemExit with the reason."""
+    chosen, broken = {}, []
+    for role, cmds in _wanted(cfg, a).items():
+        chosen[role] = []
+        for c in cmds:
+            good, tail = works(c, cwd)
+            if good:
+                chosen[role].append(c)
+            else:
+                broken.append(f"{role} `{c}`: {tail[0][:160]}")
+    missing = [r for r, cmds in chosen.items() if not cmds]
+    if missing:
+        raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Fix or log in, then rerun:\n  " + "\n  ".join(broken))
+    for b in broken:
+        print(f"WARN skipping {b}", file=sys.stderr)
+    return dict(chosen, builder=chosen["builder"][0])
+
+
+def safe_argv(cmd, cfg):
+    """An agent-supplied command becomes argv only if it is a plain test-runner call. Returns (argv, reason)."""
+    if not isinstance(cmd, str) or not cmd.strip():
+        return None, "no command given"
+    if META.search(cmd):
+        return None, "shell syntax is not allowed in an agent command"
+    argv = shlex.split(cmd)
+    configured = shlex.split(cfg["commands"].get("test", "")) if cfg["commands"].get("test") else []
+    allowed = RUNNERS + ([configured[:2]] if len(configured) >= 2 else [configured] if configured else [])
+    if not any(argv[:len(r)] == r for r in allowed if r):
+        return None, f"`{argv[0]}` is not a test runner the loop may run"
+    return argv, ""
+
+
+def run_boxed(argv, box, timeout=600):
+    """Run argv inside box: scrubbed env, HOME and TMPDIR in a throwaway dir; on macOS no network and no writes elsewhere."""
+    box, home = Path(box).resolve(), Path(tempfile.mkdtemp(prefix="aldente-home-")).resolve()
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "HOME": str(home), "TMPDIR": str(home),
+           "PYTHONDONTWRITEBYTECODE": "1"}
+    if shutil.which("sandbox-exec"):
+        profile = f'(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (subpath "{box}") (subpath "{home}") (subpath "/dev"))'
+        argv = ["sandbox-exec", "-p", profile] + argv
+    p = subprocess.Popen(argv, cwd=box, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, start_new_session=True)
+    try:
+        out, _ = p.communicate(timeout=max(1, timeout))
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        return 124, (p.communicate()[0] or "") + f"\n[killed after {timeout:.0f}s]"
+    finally:
+        shutil.rmtree(home, ignore_errors=True)

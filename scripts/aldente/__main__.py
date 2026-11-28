@@ -11,6 +11,7 @@ import checks
 import ci
 import patterns as P
 import afk
+import afk_loop
 import arena
 import nitpick
 import quality
@@ -90,6 +91,7 @@ def _afk(a, root, cfg, base):
         "scout": lambda: afk.scout(root, cfg, base),
         "log": lambda: afk.log(root, a.fields),
         "report": lambda: afk.report(root, a.fields[0] if a.fields else None),
+        "run": lambda: afk_loop.run(root, cfg, a),
     }
     return actions[a.action]()
 
@@ -116,7 +118,7 @@ COMMANDS = {
     "quality": ("function length, nesting, params, branches, duplication; blocks only new or worse", lambda a, r, c, b: quality.run(r, c, b, a.all), BASE + [("--all", {"action": "store_true", "help": "report hotspots in every tracked file (advisory)"})]),
     "slop": ("find AI-looking UI and text patterns", _slop, BASE + [("paths", {"nargs": "*", "help": "files or dirs; '-' reads stdin; none = changed lines"}), ("--ui", {"action": "store_true"}), ("--text", {"action": "store_true"}), ("--strict", {"action": "store_true", "help": "exit 1 on any finding"})]),
     "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
-    "afk": ("unattended improvement run", _afk, BASE + [("action", {"choices": ["scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
+    "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
     "hook": ("harness hooks (JSON on stdin)", _hook, [("event", {"choices": ["pre-tool", "stop", "session-start"]})]),

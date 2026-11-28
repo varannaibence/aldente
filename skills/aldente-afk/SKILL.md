@@ -5,20 +5,33 @@ description: Unattended improvement run while the person is away. Independent sc
 
 # aldente-afk
 
-`aldente afk scout` prints machine-found candidates (red or flaky checks, guard and slop warnings, referenced TODOs, high-churn files). `aldente afk log` records each decision in `.git/aldente/afk/<date>.jsonl`. `aldente afk report` prints the morning table from that ledger.
+`aldente afk run` is the loop. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
+
+- Builder: `claude -p --permission-mode acceptEdits` by default. Scouts: `claude -p --permission-mode plan` (read-only).
+- Reviewers: other model families when installed (`codex exec --sandbox read-only -`, `gemini -p`), read-only.
+- Configure in `[afk]` (`builder`, `scouts`, `reviewers`) or with `--builder`, `--scout`, `--reviewer`.
+- Budget flags: `--hours` (2), `--max-commits` (10), `--rounds` (2 fix attempts), `--timeout` (1800 s per call).
+- `aldente afk report` prints the ledger; `aldente afk scout` prints the machine findings alone.
+
+The loop trusts no agent, and checks everything with its own code:
+- Before any branch exists, it pings every agent and drops the ones that do not answer (not logged in, broken CLI). No working builder, scout or reviewer means it stops and says which.
+- After every agent call: HEAD and the branch are where the loop left them (an agent's own commit is thrown away), and the person's checkout and refs are untouched (otherwise the run stops).
+- A change must be 200 lines or fewer, touch no protected path, manifest or lockfile, and pass `aldente ci` (guard, quality, commands). A bug fix needs a changed test whose `test_cmd` fails on the old code and passes on the new one.
+- Commands an agent hands back run only as plain test-runner calls, never through a shell; on macOS inside a sandbox with no network that can write only in its box.
+- No reviewer verdict means no keep. A blocking finding counts only when its repro fails on the change and passes on the parent.
 
 ## Rules
 
-- Q1 Start only when the person hands over the work: they say they are away, AFK, asleep, or "run until X", or they invoke this skill. Write the budget in the first line: end time (default 2 hours), commit cap (default 10), branch `afk/<yyyy-mm-dd>` cut from the current branch in its own worktree.
+- Q1 Start only when the person hands over the work: they say they are away, AFK, asleep, or "run until X", or they invoke this skill. Then run `aldente afk run` with the budget they gave (or the defaults) and say the budget and the branch in one line. The loop cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree under `.git/`.
 - Q2 Keep every A4 item gated and add these: never push, merge, deploy, publish, or touch secrets and non-local data; never edit protected paths (G10); never add a dependency; never change a public API or wire format. A candidate that needs one of these is parked, not built.
-- Q3 Scout before building. Run `aldente afk scout`, then send 2 to 4 fresh subagents with different lenses (aldente-nitpick on the 5 highest-churn files, red and flaky tests, slop in shipped text and UI, referenced TODOs and dead code). No scout sees another's list (O-style independence).
+- Q3 Let the loop scout: it feeds `aldente afk scout` output to fresh scouts with four different lenses (bugs with a failing input, red or missing tests, quality hotspots, slop and dead code). No scout sees another's list. Use one scout command per model family you have, so the lenses are not all seen by one model.
 - Q4 Every candidate carries: what is wrong, the evidence (`file:line`, a failing command, a GATE line), value 1 to 5, risk 1 to 5, and an estimated size. A candidate without evidence is dropped. A rewrite needs a P2 proof.
 - Q5 Rank by value minus risk, smallest first on ties. Park every product or taste call (A5) and every change over 400 lines. Build only from the top of the list.
 - Q6 Build one candidate at a time with the normal stages (aldente). A bug fix starts with a test that fails. Each commit holds one concern, 200 changed lines or fewer outside lockfiles and snapshots, passes `aldente ci` on its own, and says why in the message with its `Proof:` or `Decided:` line.
-- Q7 Order commits so each one reverts cleanly on its own: no commit depends on a later one, and a refactor never shares a commit with a behavior change.
-- Q8 Review each candidate with nonna before the next one starts. A blocking finding gets 2 fix attempts; then revert the candidate's commits with `git revert` and log it as reverted with the reason.
-- Q9 Log every decision with `aldente afk log` (kept, reverted, parked, dropped), with the evidence and the commit SHAs. The ledger lives in `.git/`, never in the repo (D1, D4).
-- Q10 Stop at the budget, after 3 candidates in a row end reverted or dropped, when the base branch's own checks are red before any change, or when the next step is an A4 item. Stopping early is a valid result.
+- Q7 Keep each commit revertable on its own: every candidate is built on top of the last kept one, so `git revert <sha>` undoes exactly one concern, and a refactor never shares a commit with a behavior change.
+- Q8 Give review to other model families than the builder when they are installed. The loop asks every reviewer independently, runs each blocking repro itself, and on a confirmed finding resets the commit, feeds the finding to the builder and retries up to `--rounds`; after that the candidate is rolled back and logged as reverted.
+- Q9 Never bypass the loop's verification by hand: no committing on the afk branch yourself, no editing the ledger. Every decision is logged by the loop (kept, reverted, parked, dropped) in `.git/aldente/afk/`, never in the repo (D1, D4).
+- Q10 Stop at the budget, after 3 candidates in a row end reverted or dropped, when the base branch's own checks are red, when no agent answers, or when an agent touches the person's checkout. Every agent call is capped by the time left. Stopping early is a valid result.
 - Q11 Report with `aldente afk report` plus H8: per commit what, why, evidence and `git revert <sha>`; parked items under "Needs you"; how to take the branch (`git merge --ff-only afk/<date>`) or drop it (`git branch -D afk/<date>`).
 - Q12 Never ask a question during the run. Decide reversible calls by A3, park the rest, and keep going.
 

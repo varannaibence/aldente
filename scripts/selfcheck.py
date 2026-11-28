@@ -248,6 +248,59 @@ def check_commit_sizes():
         fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
 
 
+AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
+    ("pass", 1, "kept", "a verified, reviewed fix is kept"),
+    ("block", 0, "reverted", "a reviewer repro that fails on the change and passes on the parent rolls it back"),
+    ("noise", 1, "kept", "a repro that also passes on the change is ignored"),
+    ("weak", 0, "dropped", "a test that passes on the old code proves nothing"),
+    ("selfcommit", 0, "dropped", "an agent's own commit is thrown away"),
+    ("sneaky", 0, "dropped", "a commit smuggled in before a clean fix never reaches the branch"),
+    ("evil", 1, "kept", "a shell repro is never run"),
+    ("garbage", 0, "dropped", "no reviewer verdict means no keep"),
+    ("dirtyroot", 0, "parked", "touching the person's checkout stops the run"),
+]
+
+
+def afk_fixture(mode):
+    import subprocess
+    r = Path(tempfile.mkdtemp())
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, capture_output=True, text=True)
+    g("init", "-q", "-b", "main")
+    (r / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    (r / "test_base.py").write_text("import unittest\n\n\nclass B(unittest.TestCase):\n    def test_imports(self):\n        import calc\n")
+    (r / "aldente.toml").write_text('[commands]\ntest = "python3 -m unittest -q"\n[project]\nbase = "main"\n')
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    return r, g
+
+
+def check_afk_loop():
+    """Drive `aldente afk run` end to end with a fake agent through every AFK_MODES case."""
+    import os
+    import shlex
+    import subprocess
+    fake = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
+    tool = [sys.executable, str(PACK / "scripts" / "aldente")]
+    for mode, want_commits, want, meaning in AFK_MODES:
+        r, g = afk_fixture(mode)
+        canary = Path(tempfile.mkdtemp()) / "canary"
+        env = dict(os.environ, FAKE_MODE=mode, FAKE_CANARY=str(canary), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--rounds", "0", "--hours", "0.2"],
+                             cwd=r, capture_output=True, text=True, env=env, timeout=600)
+        branch = next((l.split("branch ")[1].split(" ")[0] for l in out.stdout.splitlines() if "branch afk/" in l), None)
+        commits = int(g("rev-list", "--count", f"main..{branch}").stdout.strip() or -1) if branch else -1
+        ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
+        problems = []
+        if commits != want_commits or f'"status": "{want}"' not in ledger:
+            problems.append(f"want {want_commits} commit(s) and '{want}', got {commits}")
+        if '"rename the product"' in ledger or canary.exists():
+            problems.append("a needs_human candidate was built, or the shell repro ran")
+        if (r / ".git" / "aldente" / "afk" / "lock").exists() or "wt-afk" in g("worktree", "list").stdout:
+            problems.append("lock or worktree left behind")
+        if problems:
+            fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
+
+
 def check_quality():
     cases = tomllib.loads((PACK / "evals" / "quality.toml").read_text())
     for c in cases["metric"]:
@@ -314,6 +367,7 @@ def main():
     sl = run_slop_cases()
     check_seed()
     check_commit_sizes()
+    check_afk_loop()
     check_quality()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
