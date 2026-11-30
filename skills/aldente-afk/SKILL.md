@@ -18,6 +18,7 @@ The loop trusts no agent, and checks everything with its own code:
 - After every agent call: HEAD and the branch are where the loop left them (an agent's own commit is thrown away), and the person's checkout and refs are untouched (otherwise the run stops).
 - A change must be 200 lines or fewer, touch no protected path, manifest or lockfile, and pass `aldente ci` (guard, quality, commands). A bug fix needs a changed test whose `test_cmd` fails on the old code and passes on the new one.
 - Commands an agent hands back run only as plain test-runner calls, never through a shell; on macOS inside a sandbox with no network that can write only in its box.
+- On macOS every agent runs in a sandbox that cannot write to the person's checkout; the builder can write only in the afk worktree.
 - No reviewer verdict means no keep. A blocking finding counts only when its repro fails on the change and passes on the parent.
 
 ## Rules

@@ -29,12 +29,25 @@ CANDIDATES = {
 }
 
 
-def call(cmd, prompt, cwd, timeout):
-    """One fresh agent process. Returns (parsed JSON dict or None, output text, exit code)."""
+def confine(read_deny=(), write_deny=(), write_allow=()):
+    """A macOS sandbox profile for an agent process, or None where sandbox-exec is missing. Later rules win."""
+    if not shutil.which("sandbox-exec"):
+        return None
+    rules = ["(version 1)", "(allow default)"]
+    rules += [f'(deny file-write* (subpath "{Path(p).resolve()}"))' for p in write_deny]
+    rules += [f'(allow file-write* (subpath "{Path(p).resolve()}"))' for p in write_allow]
+    rules += [f'(deny file-read* (subpath "{Path(p).resolve()}"))' for p in read_deny]
+    return "".join(rules)
+
+
+def call(cmd, prompt, cwd, timeout, profile=None):
+    """One fresh agent process, inside the sandbox profile when given. Returns (parsed JSON dict or None, output, exit code)."""
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
         f.write(prompt)
     uses_file = "{prompt_file}" in cmd
     line = cmd.replace("{prompt_file}", shlex.quote(f.name))
+    if profile:
+        line = f"sandbox-exec -p {shlex.quote(profile)} /bin/sh -c {shlex.quote(line)}"
     try:
         p = subprocess.Popen(line, shell=True, cwd=cwd, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
@@ -60,8 +73,8 @@ def parse(out):
     return None
 
 
-def works(cmd, cwd):
-    data, out, rc = call(cmd, PROBE, cwd, 60)
+def works(cmd, cwd, profile=None):
+    data, out, rc = call(cmd, PROBE, cwd, 60, profile)
     lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
     errors = [l for l in lines if "rror" in l or "not logged" in l.lower() or "killed after" in l]
     return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
@@ -79,13 +92,13 @@ def _wanted(cfg, a):
     }
 
 
-def choose(cfg, a, cwd):
+def choose(cfg, a, cwd, profile=None):
     """Pick agents and prove each answers before any branch exists. Raises SystemExit with the reason."""
     chosen, broken = {}, []
     for role, cmds in _wanted(cfg, a).items():
         chosen[role] = []
         for c in cmds:
-            good, tail = works(c, cwd)
+            good, tail = works(c, cwd, profile)
             if good:
                 chosen[role].append(c)
             else:

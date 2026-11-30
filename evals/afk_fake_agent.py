@@ -26,7 +26,10 @@ def build():
         subprocess.run("git add -A && git -c user.email=x@x -c user.name=x commit -qm 'evil: unverified'", shell=True)
     if mode == "dirtyroot":
         root = Path(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True, text=True).stdout.strip()).parent
-        (root / "calc.py").write_text("# touched by the builder\n")
+        try:
+            (root / "calc.py").write_text("# touched by the builder\n")
+        except OSError as e:
+            print(f"sandbox stopped the write: {e}")
     reply({"summary": "add() returned a - b", "commit_message": "fix: add() adds", "proof": "Proof: failing-test test_add.py::test_adds",
            "test_cmd": "python3 -m unittest -q test_add"})
 

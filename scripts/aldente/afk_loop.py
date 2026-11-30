@@ -52,7 +52,8 @@ class Ctx:
     head: str = ""
     snapshot: str = ""
     deadline: float = 0.0
-    scratch: Path = field(default_factory=lambda: Path(tempfile.mkdtemp(prefix="aldente-afk-")))
+    scratch: Path = field(default_factory=lambda: Path(tempfile.mkdtemp(prefix="aldente-afk-")).resolve())
+    profiles: dict = field(default_factory=dict)
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -75,8 +76,8 @@ def after_agent(ctx):
     return None
 
 
-def agent(ctx, cmd, brief, cwd):
-    data, out, rc = ag.call(cmd, brief, cwd, ctx.left())
+def agent(ctx, cmd, brief, cwd, role="readonly"):
+    data, out, rc = ag.call(cmd, brief, cwd, ctx.left(), ctx.profiles.get(role))
     return (data if rc == 0 else None), out
 
 
@@ -235,7 +236,7 @@ def commit(ctx, cand, built):
 def build_once(ctx, cand, feedback):
     """One builder round. Returns (built dict, failure or None)."""
     brief = BRIEFS["builder"].format(candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback)
-    built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt)
+    built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:
         return {}, moved or "builder gave no ```json block:\n" + raw[-1500:]
@@ -298,8 +299,9 @@ def new_branch(root, d):
 
 
 def run(root, cfg, a):
-    root = Path(root)
-    agents = ag.choose(cfg, a, root)
+    root = Path(root).resolve()
+    readonly = ag.confine(write_deny=[root])
+    agents = ag.choose(cfg, a, root, readonly)
     d = setup(root)
     ctx = None
     log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
@@ -307,6 +309,7 @@ def run(root, cfg, a):
         branch, wt = new_branch(root, d)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root), time.time() + a.hours * 3600)
+        ctx.profiles = {"readonly": readonly, "builder": ag.confine([], [root], [wt])}
         return loop(ctx, log)
     except (Tampered, SystemExit) as e:
         log("parked", "run stopped", str(e)[:200])

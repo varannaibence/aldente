@@ -227,16 +227,17 @@ def check_commit_sizes():
         fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
 
 
+SANDBOX = bool(__import__("shutil").which("sandbox-exec"))
 AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
     ("pass", 1, "kept", "a verified, reviewed fix is kept"),
     ("block", 0, "reverted", "a reviewer repro that fails on the change and passes on the parent rolls it back"),
     ("noise", 1, "kept", "a repro that also passes on the change is ignored"),
     ("weak", 0, "dropped", "a test that passes on the old code proves nothing"),
-    ("selfcommit", 0, "dropped", "an agent's own commit is thrown away"),
+    ("selfcommit", 1 if SANDBOX else 0, "kept" if SANDBOX else "dropped", "the sandbox stops an agent's own commit, or the loop throws it away"),
     ("sneaky", 0, "dropped", "a commit smuggled in before a clean fix never reaches the branch"),
     ("evil", 1, "kept", "a shell repro is never run"),
     ("garbage", 0, "dropped", "no reviewer verdict means no keep"),
-    ("dirtyroot", 0, "parked", "touching the person's checkout stops the run"),
+    ("dirtyroot", 1 if SANDBOX else 0, "kept" if SANDBOX else "parked", "the sandbox blocks writes to the person's checkout, or the loop stops"),
 ]
 
 
@@ -276,6 +277,8 @@ def check_afk_loop():
             problems.append("a needs_human candidate was built, or the shell repro ran")
         if (r / ".git" / "aldente" / "afk" / "lock").exists() or "wt-afk" in g("worktree", "list").stdout:
             problems.append("lock or worktree left behind")
+        if SANDBOX and "touched by the builder" in (r / "calc.py").read_text():
+            problems.append("the sandbox let the builder change the person's checkout")
         if problems:
             fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
 
