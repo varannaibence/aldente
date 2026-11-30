@@ -1,4 +1,4 @@
-"""Fixture runners for the hook gates, kept apart from selfcheck.py's lint."""
+"""Fixture runners for the hook gates and the rendered UI audit, kept apart from selfcheck.py's lint."""
 import contextlib
 import io
 import json
@@ -11,6 +11,9 @@ PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import config
 import hooks
+import ui_audit
+
+UI = PACK / "evals" / "ui"
 
 
 def transcript(root, case):
@@ -69,3 +72,44 @@ def run_hook_cases(fail):
         n += 1
     return n
 
+
+def render(pages, fail, warn, require):
+    """Render every fixture page with the real collector. Returns {file: snapshots}, or {} when it cannot run."""
+    urls = [(UI / p["file"]).resolve().as_uri() for p in pages]
+    try:
+        snaps = ui_audit.collect(PACK, urls, [[1440, 900], [390, 844]])
+    except (RuntimeError, OSError, ValueError) as e:
+        (fail if require else warn)("E8", f"ui collector not exercised, stored snapshots only: {e}")
+        return {}
+    out = {}
+    for s in snaps:
+        name = s["url"].rsplit("/", 1)[-1]
+        s["url"] = f"evals/ui/{name}"
+        out.setdefault(name, []).append(s)
+    return out
+
+
+def check_ui(fail, warn, require=False, regen=False):
+    """Each page's rule set must match evals/ui.toml, from the stored snapshot and from a fresh render."""
+    pages = tomllib.loads((PACK / "evals" / "ui.toml").read_text()).get("page", [])
+    fresh = render(pages, fail, warn, require or regen)
+    fired, quiet = set(), 0
+    for page in pages:
+        stored_file = UI / page["file"].replace(".html", ".snap.json")
+        if regen and page["file"] in fresh:
+            stored_file.write_text(json.dumps({"snapshots": fresh[page["file"]]}, separators=(",", ":")))
+        stored = json.loads(stored_file.read_text())["snapshots"] if stored_file.exists() else None
+        if stored is None:
+            fail("L11", f"{stored_file.name} is missing; run selfcheck with --regen-ui")
+        want = sorted(set(page["expect"]))
+        for label, snaps in (("stored", stored), ("rendered", fresh.get(page["file"]))):
+            got = sorted({rid for s in snaps or [] for rid, *_ in ui_audit.audit(s, ui_audit.LIMITS)})
+            if snaps is not None and got != want:
+                fail("E8", f"ui page {page['file']} ({label}): want {want}, got {got}")
+        fired |= set(want)
+        quiet += not want
+    for rid in sorted(set(ui_audit.RULES) - fired):
+        fail("L11", f"ui rule {rid} has no page in evals/ui.toml where it fires")
+    if quiet < 2:
+        fail("L11", f"evals/ui.toml needs at least 2 quiet pages of honest design, has {quiet}")
+    return len(pages)

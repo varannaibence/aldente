@@ -17,6 +17,7 @@ import nitpick
 import quality
 import seed
 import slop
+import ui_audit
 import config
 import gitdiff
 import hooks
@@ -75,8 +76,8 @@ def _guard(a, root, cfg, base):
 
 
 def _ci(a, root, cfg, base):
-    if a.only and a.only not in ("guard", "quality") and a.only not in cfg["commands"]:
-        print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
+    if a.only and a.only not in ("guard", "quality", "ui") and a.only not in cfg["commands"]:
+        print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, ui, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
         return 2
     return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
 
@@ -121,6 +122,9 @@ COMMANDS = {
     "route": ("size the change and list stages and risk checks", lambda a, r, c, b: route(r, c, b), BASE),
     "quality": ("function length, nesting, params, branches, duplication; blocks only new or worse", lambda a, r, c, b: quality.run(r, c, b, a.all), BASE + [("--all", {"action": "store_true", "help": "report hotspots in every tracked file (advisory)"})]),
     "slop": ("find AI-looking UI and text patterns", _slop, BASE + [("paths", {"nargs": "*", "help": "files or dirs; '-' reads stdin; none = changed lines"}), ("--ui", {"action": "store_true"}), ("--text", {"action": "store_true"}), ("--strict", {"action": "store_true", "help": "exit 1 on any finding"})]),
+    "ui": ("render pages in Chromium and audit UI and UX: contrast, targets, focus, clipping, tokens, template tells", lambda a, r, c, b: ui_audit.run(r, c, ui_audit.Request(a.urls, a.viewports or "", a.snapshot or [], a.save or "", a.strict)),
+           [("urls", {"nargs": "*", "help": "pages to render; default [ui] urls"}), ("--viewports", {"help": "e.g. 1440x900,390x844"}), ("--snapshot", {"action": "append", "help": "audit a saved snapshot instead of rendering"}),
+            ("--save", {"help": "write the rendered snapshot JSON here"}), ("--strict", {"action": "store_true", "help": "exit 1 on advisory findings too"})]),
     "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),

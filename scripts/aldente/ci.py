@@ -6,6 +6,7 @@ from pathlib import Path
 import checks
 import gitdiff
 import quality
+import ui_audit
 
 WHERE = re.compile(r"(?<![\w/.:])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z]{1,5}):(\d+)")
 FIX = {
@@ -66,25 +67,47 @@ def _command(name, cmd, root, reports):
     return 0
 
 
-def run(root, cfg, base, only=None, fast=False, proof_text=""):
-    reports = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente"
-    reports.mkdir(parents=True, exist_ok=True)
-    print(f"aldente ci: base {gitdiff.resolve_base(root, base) or '(none, whole tree)'}"
-          + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
+def _run_gates(root, cfg, base, only, proof_text):
+    """The built-in gates before any project command. Returns True when one blocked."""
     for name, (blocked, lines) in _gates(root, cfg, base, proof_text):
         if only not in (None, name):
             continue
         for line in lines:
             print(line)
         if blocked:
-            return 1
+            return True
         print(f"PASS {name}")
-    if only in ("guard", "quality"):
-        return 0
-    stages = [only] if only else [n for n in cfg["commands"] if not fast or n in FAST]
-    for name in stages:
+    return False
+
+
+def _run_commands(root, cfg, names, reports):
+    for name in names:
         if not cfg["commands"].get(name):
             print(f"SKIP {name} (no command)")
         elif _command(name, cfg["commands"][name], root, reports):
             return 1
     return 0
+
+
+def _plan(cfg, only, fast):
+    """Project commands to run, and whether the rendered UI audit runs after them."""
+    if only == "ui":
+        return [], True
+    if only:
+        return [only], False
+    return [n for n in cfg["commands"] if not fast or n in FAST], not fast and bool((cfg.get("ui") or {}).get("urls"))
+
+
+def run(root, cfg, base, only=None, fast=False, proof_text=""):
+    reports = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente"
+    reports.mkdir(parents=True, exist_ok=True)
+    print(f"aldente ci: base {gitdiff.resolve_base(root, base) or '(none, whole tree)'}"
+          + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
+    if _run_gates(root, cfg, base, only, proof_text):
+        return 1
+    if only in ("guard", "quality"):
+        return 0
+    names, ui_gate = _plan(cfg, only, fast)
+    if _run_commands(root, cfg, names, reports):
+        return 1
+    return ui_audit.run(root, cfg) if ui_gate else 0

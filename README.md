@@ -27,7 +27,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `capisci` | how to talk to people: answer first, plain words, visuals ("got it?") |
 | `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
 | `aldente-creative` | off-average ideas from a real random seed (`aldente seed`), fitted inside the design system |
-| `aldente-unslop-ui` | strip AI-template UI tells (eyebrows, decorative gradients, glass, emoji icons) via `aldente slop --ui` |
+| `aldente-unslop-ui` | `aldente ui <url>` renders the page in Chromium and fails on measured UX faults (contrast, targets, focus, clipping, off-token values) and template tells (gradient text, eyebrows, violet gradients, emoji icons) |
 | `aldente-unslop-text` | strip AI-sounding prose and invented proof in English and Hungarian via `aldente slop` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
@@ -83,6 +83,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente guard [--diff file]` | scan base...working tree for cheats and bloat; only added lines count, moved lines are not new |
 | `aldente route` | size the change, list stages and risk checks |
 | `aldente slop [--ui\|--text] [--strict] [paths\|-]` | AI-pattern scan of UI and prose; blocking patterns exit 1 |
+| `aldente ui [urls] [--strict] [--save f] [--snapshot f]` | render in Chromium at 1440 and 390 px and audit UI and UX; needs Playwright in the project |
 | `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
 | `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
@@ -90,7 +91,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
-| `python3 scripts/selfcheck.py` | lint the pack and run its guard and hook fixtures |
+| `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |
 
 ## Rule IDs
 

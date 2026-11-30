@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Orders</title>
+<style>
+:root { --color-ink: #1f2933; --color-muted: #52606d; --color-surface: #ffffff; --color-line: #cbd2d9; --color-primary: #1d4ed8; --color-on-primary: #ffffff;
+  --radius-sm: 4px; --radius-md: 8px; --text-sm: 14px; --text-base: 16px; --text-lg: 24px; --spacing: 4px; --font-body: "Source Sans 3", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--color-surface); color: var(--color-ink); font: var(--text-base)/1.5 var(--font-body); }
+h1 { font-size: var(--text-lg); margin: 0 0 8px; }
+.note { color: #be123c; font-size: 15px; padding: 13px; border-radius: 10px; border: 1px solid var(--color-line); }
+.quote { font-family: Georgia, serif; color: var(--color-muted); }
+.tags { display: flex; gap: 8px; }
+.tag { border: 1px solid var(--color-line); border-radius: var(--radius-sm); padding: 4px 8px; font-size: var(--text-sm); }
+</style></head>
+<body>
+<h1>Orders waiting for pickup</h1>
+<p class="note">Three orders are past their pickup window.</p>
+<p class="quote">Pickup counter closes at 20:00.</p>
+<ul><li>Order 4471, Bori Szabó</li><li>Order 4472, Tamás Nagy</li><li>Order 4475, Anna Kiss</li><li>Order 4480, Gergő Tóth</li></ul>
+<p>Ask for ID on orders over 50 000 HUF.</p>
+<div class="tags"><span class="tag">Paid</span><span class="tag">Cold chain</span><span class="tag">Fragile</span><span class="tag">Gift</span></div>
+</body></html>

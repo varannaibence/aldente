@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Settings</title>
+<style>
+body { margin: 0; padding: 16px; font-family: Georgia, serif; color: #222222; background: #ffffff; }
+.faint { color: #b0b0b0; }
+.fine { font-size: 9px; }
+.icons a { display: inline-block; width: 16px; height: 16px; margin-right: 2px; background: #333333; }
+.ghost { outline: none; border: 1px solid #222222; background: #ffffff; padding: 8px 12px; }
+.ghost:focus { outline: none; }
+.wide { width: 600px; height: 20px; background: #eeeeee; }
+.cut { width: 120px; white-space: nowrap; overflow: hidden; }
+.long { width: 1200px; max-width: none; }
+.many { display: flex; flex-wrap: wrap; gap: 8px; }
+.many button { padding: 8px 12px; }
+</style></head>
+<body>
+<h1>Account settings</h1>
+<p class="faint">Changes are saved when you leave the page.</p>
+<p class="fine">By continuing you accept the data processing terms.</p>
+<input type="text" placeholder="Display name">
+<button class="icon-only" type="button"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M2 10h16" stroke="#222" stroke-width="2"/></svg></button>
+<div class="icons"><a href="#a" aria-label="Share on A"></a><a href="#b" aria-label="Share on B"></a><a href="#c" aria-label="Share on C"></a></div>
+<button class="ghost" type="button">Export data</button>
+<div class="cut">Szentgyörgyi-Rapaport Erzsébet Katalin</div>
+<div class="wide"></div>
+<div class="many"><button>Mon</button><button>Tue</button><button>Wed</button><button>Thu</button><button>Fri</button><button>Sat</button><button>Sun</button><button>AM</button><button>PM</button><button>Day</button><button>Week</button><button>Month</button><button>Year</button></div>
+<p class="long">Your exported archive contains every message, attachment and calendar entry you created in this workspace since the account was opened, grouped by month, and it stays available for download for seven days after it is ready.</p>
+<script>window.addEventListener("load", () => { missingSetup(); });</script>
+</body></html>

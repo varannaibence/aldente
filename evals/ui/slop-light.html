@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Flowly</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, sans-serif; color: #111827; background: #ffffff; text-align: center; }
+.hero { position: relative; padding: 96px 24px 64px; overflow: hidden; }
+.blob { position: absolute; top: -120px; left: 50%; width: 420px; height: 420px; border-radius: 50%; background: #8b5cf6; filter: blur(80px); opacity: 0.35; z-index: -1; }
+.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; color: #4f46e5; margin: 0 0 12px; }
+h1 { font-size: 56px; margin: 0 0 16px; background: linear-gradient(90deg, #7c3aed, #db2777); -webkit-background-clip: text; background-clip: text; color: transparent; }
+h2 { font-size: 36px; margin: 0 0 24px; }
+.lead { font-size: 18px; color: #4b5563; max-width: 560px; margin: 0 auto 24px; }
+.btn { display: inline-block; padding: 12px 24px; border-radius: 12px; background: #7c3aed; color: #ffffff; text-decoration: none; margin: 0 6px; }
+.stats { display: flex; justify-content: center; gap: 48px; padding: 32px; }
+.stats strong { display: block; font-size: 36px; }
+.stats span { color: #4b5563; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 24px; padding: 24px; max-width: 960px; margin: 0 auto; }
+.card { border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08); padding: 24px; background: #ffffff; }
+.icon { width: 48px; height: 48px; margin: 0 auto 12px; font-size: 28px; line-height: 48px; border-radius: 12px; background: #ede9fe; }
+.card p { color: #4b5563; }
+section { padding: 48px 0; }
+</style></head>
+<body>
+<section class="hero">
+  <div class="blob" aria-hidden="true"></div>
+  <p class="eyebrow">Introducing Flowly</p>
+  <h1>Supercharge your workflow</h1>
+  <p class="lead">The all-in-one platform that helps modern teams move faster and do more.</p>
+  <a class="btn" href="#signup">Get started</a><a class="btn" href="#trial">Start free trial</a>
+  <div class="stats"><div><strong>10x</strong><span>faster</span></div><div><strong>50K+</strong><span>teams</span></div><div><strong>200+</strong><span>integrations</span></div></div>
+</section>
+<section>
+  <p class="eyebrow">Features</p>
+  <h2>Everything you need</h2>
+  <div class="grid">
+    <div class="card"><div class="icon">🚀</div><h3>Fast</h3><p>Lightning fast performance for your team.</p></div>
+    <div class="card"><div class="icon">🔒</div><h3>Secure</h3><p>Enterprise-grade security out of the box.</p></div>
+    <div class="card"><div class="icon">✨</div><h3>Smart</h3><p>AI-powered insights that just work.</p></div>
+  </div>
+</section>
+<section>
+  <h2>Simple pricing</h2>
+  <div class="grid">
+    <div class="card"><h3>Starter</h3><p>For small teams getting going.</p></div>
+    <div class="card"><h3>Pro</h3><p>For growing teams that need more.</p></div>
+    <div class="card"><h3>Enterprise</h3><p>For large teams with big needs.</p></div>
+  </div>
+  <div class="grid"><div class="card"><p>"Flowly changed how we work." Jane Doe, Acme</p></div></div>
+</section>
+</body></html>

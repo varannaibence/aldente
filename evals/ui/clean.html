@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Invoices</title>
+<style>
+:root { --color-ink: #1d2a24; --color-muted: #4a5560; --color-surface: #eef1f4; --color-line: #c9d1d9; --color-primary: #0b6e4f; --color-on-primary: #ffffff;
+  --radius-sm: 4px; --radius-md: 8px; --text-sm: 14px; --text-base: 16px; --text-lg: 20px; --text-xl: 28px; --spacing: 4px; --font-body: "IBM Plex Sans", sans-serif; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--color-surface); color: var(--color-ink); font: var(--text-base)/1.5 var(--font-body); }
+header { display: flex; gap: 16px; padding: 12px 16px; border-bottom: 1px solid var(--color-line); }
+header a { color: var(--color-ink); padding: 4px 0; text-decoration: none; font-size: var(--text-base); }
+a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+main { max-width: 640px; padding: 24px 16px; }
+h1 { font-size: var(--text-xl); margin: 0 0 8px; }
+h2 { font-size: var(--text-lg); margin: 24px 0 8px; }
+p { margin: 0 0 12px; color: var(--color-muted); }
+p a { color: var(--color-primary); }
+form { display: grid; gap: 12px; }
+label { font-size: var(--text-sm); display: grid; gap: 4px; }
+input { font: inherit; font-size: var(--text-base); padding: 8px 12px; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: #ffffff; color: var(--color-ink); }
+.actions { display: flex; gap: 12px; }
+button { font: inherit; font-size: var(--text-base); padding: 8px 16px; border-radius: var(--radius-md); border: 1px solid var(--color-primary); cursor: pointer; }
+.primary { background: var(--color-primary); color: var(--color-on-primary); }
+.secondary { background: transparent; color: var(--color-primary); }
+table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); }
+td, th { text-align: left; padding: 8px; border-bottom: 1px solid var(--color-line); }
+footer { padding: 16px; font-size: var(--text-sm); color: var(--color-muted); }
+.banner { background: linear-gradient(90deg, var(--color-primary), var(--color-ink)); color: var(--color-on-primary); padding: 12px 16px; border-radius: var(--radius-md); margin: 0 0 16px; }
+.stamp { position: relative; isolation: isolate; color: var(--color-on-primary); padding: 4px 8px; display: inline-block; }
+.stamp::before { content: ""; position: absolute; inset: 0; background: var(--color-ink); border-radius: var(--radius-sm); z-index: -1; }
+</style></head>
+<body>
+<header><a href="#invoices">Invoices</a><a href="#clients">Clients</a><a href="#settings">Settings</a></header>
+<main>
+  <p class="banner">The March VAT return is due on April 12.</p>
+  <h1>Send the March invoice to Halász Kft.</h1>
+  <p class="stamp">Draft</p>
+  <p>Draft saved at 09:12. The client pays by bank transfer within 15 days; see the <a href="#terms">payment terms</a> they signed.</p>
+  <form>
+    <label>Client email <input type="email" name="email" value="penzugy@halasz.example"></label>
+    <label>Amount (HUF) <input type="text" name="amount" value="480 000"></label>
+    <div class="actions"><button class="primary" type="submit">Send invoice</button><button class="secondary" type="button">Save draft</button></div>
+  </form>
+  <h2>Open invoices</h2>
+  <table><thead><tr><th>Client</th><th>Due</th><th>Amount</th></tr></thead>
+  <tbody><tr><td>Halász Kft.</td><td>Apr 2</td><td>480 000</td></tr><tr><td>Kovács és Társa</td><td>Apr 9</td><td>126 500</td></tr></tbody></table>
+</main>
+<footer>Exported invoices follow the NAV online invoice format.</footer>
+</body></html>

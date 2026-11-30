@@ -1,4 +1,4 @@
-"""Lint the aldente pack and run its guard and hook fixtures. Usage: python3 scripts/selfcheck.py [--installed DIR ...]"""
+"""Lint the aldente pack and run its fixtures. Usage: python3 scripts/selfcheck.py [--installed DIR ...] [--require-ui] [--regen-ui]"""
 import contextlib
 import fnmatch
 import io
@@ -17,7 +17,8 @@ import selfcheck_cases as cases
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
-    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/aldente/*.py", "evals/*.toml", "evals/*.py", "data/*.json",
+    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
+    "evals/ui/*.html", "evals/ui/*.snap.json",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
 REQUIREMENTS = {
@@ -26,6 +27,7 @@ REQUIREMENTS = {
     "extensible design": ["M2", "M5", "M12"], "honest CI": ["V1", "V5", "V6", "V11", "G3", "G5"], "domain expert": ["E1", "E4", "E6"],
     "low-effort UX": ["U1", "U2", "U3"], "factory stages": ["R1", "W1", "W4"], "UI as a human": ["I1", "I5", "I10"],
     "tests, formal, runtime, CI authoring": ["V1", "V5", "V11", "V12"], "skills actually used": ["N7"],
+    "robust UI and UX checks": ["Y2", "Y10", "Y12"],
 }
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
@@ -341,6 +343,7 @@ def main():
     g = run_guard_cases()
     h = cases.run_hook_cases(fail)
     sl = run_slop_cases()
+    ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv, regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
     check_afk_loop()
@@ -349,7 +352,7 @@ def main():
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:
         print(line)
-    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {len(errors)} errors, {len(warnings)} warnings")
+    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {ui} ui pages, {len(errors)} errors, {len(warnings)} warnings")
     return 1 if errors else 0
 
 
