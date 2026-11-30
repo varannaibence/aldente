@@ -7,6 +7,7 @@ from pathlib import Path
 
 import ci
 import gitdiff
+import lessons
 import slop
 
 STATUSES = ("kept", "reverted", "parked", "dropped")
@@ -19,6 +20,20 @@ def ledger(root, date=None):
     return d / f"{date or datetime.date.today().isoformat()}.jsonl"
 
 
+def slop_ids(root):
+    """Text slop pattern ids found across every tracked prose or code file."""
+    patterns, ids = slop.load("text"), []
+    for p in gitdiff.git(root, "ls-files").splitlines():
+        if slop.ext(p) not in slop.EXT["text"] | slop.CODE_TEXT_EXT:
+            continue
+        try:
+            text = (Path(root) / p).read_text(errors="ignore")
+        except OSError:
+            continue
+        ids += [f[0] for f in slop.scan("text", p, list(enumerate(text.split("\n"), 1)), patterns)]
+    return ids
+
+
 def scout(root, cfg, base):
     print("candidates (evidence first; scouts add more):")
     blocked, lines, _ = ci.guard(root, cfg, base)
@@ -29,20 +44,10 @@ def scout(root, cfg, base):
         if cmd:
             rc, out, _, log = ci.run_command(f"afk-{name}", cmd, root, ledger(root).parent)
             print(f"  {name:7} {'red: ' + ci.gate_line(name, cmd, rc, out, log)[:160] if rc else 'green'}")
-    tracked = gitdiff.git(root, "ls-files").splitlines()
-    hits = []
-    for kind in ("text",):
-        patterns = slop.load(kind)
-        for p in tracked:
-            e = slop.ext(p)
-            if e in slop.EXT[kind] or (kind == "text" and e in slop.CODE_TEXT_EXT):
-                try:
-                    text = (Path(root) / p).read_text(errors="ignore")
-                except OSError:
-                    continue
-                hits += [(kind, f[0], p) for f in slop.scan(kind, p, list(enumerate(text.split("\n"), 1)), patterns)]
-    for (kind, pid), n in Counter((k, i) for k, i, _ in hits).most_common(8):
-        print(f"  slop    {pid} x{n} ({kind})")
+    for pid, n in Counter(slop_ids(root)).most_common(8):
+        print(f"  slop    {pid} x{n}")
+    for item in [i for i in lessons.read(root) if i["status"] == "open"][:10]:
+        print(f"  lesson  {item['id']} open since {item['date']}: {item['what'][:140]} -> make it fail mechanically (test, type, API; a [[rule]] needs_human)")
     r = subprocess.run(["git", "grep", "-nE", TODO_REF.pattern], cwd=root, capture_output=True, text=True)
     for line in r.stdout.splitlines()[:10]:
         print(f"  todo    {line[:160]}")

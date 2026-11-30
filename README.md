@@ -104,6 +104,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
+| `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
 | `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |
 

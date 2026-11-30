@@ -95,4 +95,5 @@ def prompt_context(event, root, cfg, router_md):
             "UI, test or CI, and copy files also need aldente-unslop-ui, aldente-verify and aldente-unslop-text.") if "aldente" not in have else \
         f"aldente skills loaded this session: {', '.join(sorted(have)) or 'none'}."
     table = "\n".join(f"- {s}: {sig}" for sig, s in rows)
+    head += "\nA correction from the person is logged with `aldente lesson add \"<what went wrong>\"` and closed by a check, not a note (P9)."
     return head + ("\nA skill whose signal matches this request is required before acting:\n" + table if table else "")

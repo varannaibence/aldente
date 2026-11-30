@@ -12,6 +12,7 @@ sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import config
 import gitdiff
 import hooks
+import lessons
 import rules
 import ui_audit
 
@@ -142,4 +143,20 @@ def check_rules(fail):
     if rules.load({"rule": [{"id": "x", "ban": "(", "fix": "f"}, {"id": "y", "ban": "a"}]})[1] == []:
         fail("E9", "a rule with a broken regex or no fix was accepted")
     return len(data)
+
+
+def check_lessons(fail):
+    """A lesson closes only on something real, and prose is accepted but named as the weakest guard."""
+    root = Path(tempfile.mkdtemp())
+    (root / "tests").mkdir()
+    (root / "tests" / "test_cart.py").write_text("")
+    cfg = {"rule": [{"id": "no-useeffect", "ban": "useEffect", "fix": "derive it"}]}
+    with contextlib.redirect_stdout(io.StringIO()):
+        lessons.add(root, "synced state with useEffect", "src/Cart.tsx:12")
+        lessons.add(root, "retried with setTimeout")
+        results = [lessons.close(root, cfg, "L1", "rule:no-such-rule"), lessons.close(root, cfg, "L1", "test:tests/missing.py"),
+                   lessons.close(root, cfg, "L1", "rule:no-useeffect"), lessons.close(root, cfg, "L2", "test:tests/test_cart.py")]
+    states = [i["status"] for i in lessons.read(root)]
+    if results != [1, 1, 0, 0] or states != ["closed", "closed"]:
+        fail("E9", f"lesson close accepted a missing rule or test, or refused a real one: {results} {states}")
 

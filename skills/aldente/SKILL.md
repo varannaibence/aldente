@@ -115,6 +115,7 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 - P6 Without proof, leave the code alone and mention it in one line.
 - P7 Never hand back stubs, `TODO: implement`, placeholder values, "rest unchanged" elisions, or a partial fix presented as done. List what is missing.
 - P8 A rewrite that changes a public API, file format or persisted data ships its migration path.
+- P9 When the person corrects you, log it (`aldente lesson add "<what went wrong>" --where <file:line>`) and close it with the cheapest guard that makes the mistake fail next time, in this order: design it away (API, type), a static check (a `[[rule]]` ban or import boundary, a lint), a test. A prose line in a skill is the last resort. Then list and fix the old occurrences (`aldente rules --all`).
 
 ## C: Comments
 

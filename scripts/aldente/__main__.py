@@ -23,6 +23,7 @@ import ui_audit
 import config
 import gitdiff
 import hooks
+import lessons
 import init
 
 PACK = Path(__file__).resolve().parents[2]
@@ -106,6 +107,16 @@ def _rules(a, root, cfg, base):
     return 1 if blocked else 0
 
 
+def _lesson(a, root, cfg, base):
+    """A correction the person made, kept open until a mechanical check makes the mistake fail."""
+    actions = {
+        "add": lambda: lessons.add(root, " ".join(a.text), a.where or ""),
+        "list": lambda: lessons.listing(root, a.all),
+        "close": lambda: lessons.close(root, cfg, (a.text or [""])[0], a.by or ""),
+    }
+    return actions[a.action]()
+
+
 def _qa(a, root, cfg, base):
     """Hidden user scenarios and a QA pass over the running app, outside the afk loop."""
     if a.action == "new":
@@ -144,6 +155,10 @@ COMMANDS = {
            [("urls", {"nargs": "*", "help": "pages to render; default [ui] urls"}), ("--viewports", {"help": "e.g. 1440x900,390x844"}), ("--snapshot", {"action": "append", "help": "audit a saved snapshot instead of rendering"}),
             ("--save", {"help": "write the rendered snapshot JSON here"}), ("--strict", {"action": "store_true", "help": "exit 1 on advisory findings too"})]),
     "rules": ("the project's own [[rule]] bans and import boundaries on changed lines; --all lists old occurrences", _rules, BASE + [("--all", {"action": "store_true"})]),
+    "lesson": ("log a correction, and close it only with a rule, test, type or API change", _lesson,
+               [("action", {"choices": ["add", "list", "close"]}), ("text", {"nargs": "*", "help": "add: what went wrong; close: the lesson id"}),
+                ("--where", {"help": "add: file:line of the mistake"}), ("--by", {"help": "close: rule:<id>, test:<path>, type:<path>, api:<path> or prose:<path>"}),
+                ("--all", {"action": "store_true", "help": "list: closed ones too"})]),
     "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
