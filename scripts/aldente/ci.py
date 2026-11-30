@@ -6,6 +6,7 @@ from pathlib import Path
 import checks
 import gitdiff
 import quality
+import rules
 import ui_audit
 
 WHERE = re.compile(r"(?<![\w/.:])((?:[\w.-]+/)*[\w.-]+\.[A-Za-z]{1,5}):(\d+)")
@@ -50,6 +51,7 @@ def _gates(root, cfg, base, proof_text):
     """Built-in gates in order. Each returns (blocked, lines)."""
     yield "guard", guard(root, cfg, base, proof_text)[:2]
     yield "quality", quality.check(root, cfg, base)[::-1]
+    yield "rules", rules.check(root, cfg, base)
 
 
 def _command(name, cmd, root, reports):
@@ -105,7 +107,7 @@ def run(root, cfg, base, only=None, fast=False, proof_text=""):
           + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
     if _run_gates(root, cfg, base, only, proof_text):
         return 1
-    if only in ("guard", "quality"):
+    if only in ("guard", "quality", "rules"):
         return 0
     names, ui_gate = _plan(cfg, only, fast)
     if _run_commands(root, cfg, names, reports):

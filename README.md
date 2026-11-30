@@ -69,6 +69,15 @@ test = "pnpm vitest run"
 expert = "senior accountant, Hungarian VAT and IFRS"
 [pause]
 always = ["deploy"]
+[[rule]]              # a mistake made once becomes a failing check
+id = "no-useeffect"
+ban = '\buseEffect\s*\('
+paths = ["src/features/*"]
+fix = "derive the value during render, or use the data hook in src/data"
+[[rule]]
+id = "renderer-no-main"
+boundary = { from = ["src/renderer/*"], to = ["src/main/*", "electron"] }
+fix = "call main through the preload bridge in src/preload/api.ts"
 [qa]                  # web apps: the afk QA agent starts this and tests it like a person
 serve = "pnpm vite --port {port}"
 url = "http://127.0.0.1:{port}/"
@@ -94,6 +103,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
+| `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
 | `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |
 

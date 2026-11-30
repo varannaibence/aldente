@@ -1,0 +1,110 @@
+# Project rule cases: the [[rule]] tables, a diff, and the exact rule ids that must fire on its added lines.
+# Each rule kind (ban, boundary) has cases where it fires and where honest code stays quiet.
+
+[[case]]
+name = "ban: useEffect added in a feature"
+kind = "ban"
+rules = [{ id = "no-useeffect", ban = '\buseEffect\s*\(', paths = ["src/features/*"], fix = "derive state or use the data hook" }]
+expect = ["no-useeffect"]
+diff = '''
+diff --git a/src/features/cart/Cart.tsx b/src/features/cart/Cart.tsx
+@@ -3,0 +4 @@
++  useEffect(() => { setTotal(sum(items)) }, [items])
+'''
+
+[[case]]
+name = "ban: framework code is excepted"
+kind = "ban"
+rules = [{ id = "no-useeffect", ban = '\buseEffect\s*\(', except = ["src/framework/*"], fix = "derive state" }]
+expect = []
+diff = '''
+diff --git a/src/framework/data.ts b/src/framework/data.ts
+@@ -3,0 +4 @@
++  useEffect(() => subscribe(store), [store])
+'''
+
+[[case]]
+name = "ban: a doc that mentions the pattern is not source"
+kind = "ban"
+rules = [{ id = "no-useeffect", ban = '\buseEffect\s*\(', fix = "derive state" }]
+expect = []
+diff = '''
+diff --git a/docs/react.md b/docs/react.md
+@@ -3,0 +4 @@
++Never call useEffect(() => ...) in features.
+'''
+
+[[case]]
+name = "ban: moved code is not new"
+kind = "ban"
+rules = [{ id = "no-settimeout-fix", ban = 'setTimeout\(', fix = "wait for the state, not the clock" }]
+expect = []
+diff = '''
+diff --git a/src/a.ts b/src/a.ts
+@@ -4 +3,0 @@
+-  setTimeout(retry, 500)
+diff --git a/src/b.ts b/src/b.ts
+@@ -3,0 +4 @@
++  setTimeout(retry, 500)
+'''
+
+[[case]]
+name = "boundary: renderer imports main by relative path"
+kind = "boundary"
+rules = [{ id = "renderer-no-main", boundary = { from = ["src/renderer/*"], to = ["src/main/*"] }, fix = "go through the preload bridge" }]
+expect = ["renderer-no-main"]
+diff = '''
+diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
+@@ -1,0 +2 @@
++import { openFile } from "../main/ipc";
+'''
+
+[[case]]
+name = "boundary: renderer imports shared code"
+kind = "boundary"
+rules = [{ id = "renderer-no-main", boundary = { from = ["src/renderer/*"], to = ["src/main/*"] }, fix = "go through the preload bridge" }]
+expect = []
+diff = '''
+diff --git a/src/renderer/App.tsx b/src/renderer/App.tsx
+@@ -1,0 +2,2 @@
++import { format } from "../shared/format";
++const mainColor = "src/main/theme";
+'''
+
+[[case]]
+name = "boundary: alias specifier and dynamic import"
+kind = "boundary"
+hits = 2
+rules = [{ id = "renderer-no-main", boundary = { from = ["src/renderer/*"], to = ["@main/*", "electron"] }, fix = "go through the preload bridge" }]
+expect = ["renderer-no-main"]
+diff = '''
+diff --git a/src/renderer/menu.ts b/src/renderer/menu.ts
+@@ -1,0 +2,2 @@
++const ipc = await import("@main/ipc");
++const { shell } = require("electron");
+'''
+
+[[case]]
+name = "boundary: python layers, absolute and relative"
+kind = "boundary"
+hits = 2
+rules = [{ id = "ui-no-db", boundary = { from = ["app/ui/*"], to = ["app/db/*", "app.db", "app.db.*"] }, fix = "call a service in app/services" }]
+expect = ["ui-no-db"]
+diff = '''
+diff --git a/app/ui/view.py b/app/ui/view.py
+@@ -1,0 +2,3 @@
++from app.db import session
++from ..db.models import Invoice
++from app.services import invoices
+'''
+
+[[case]]
+name = "boundary: python service may use the db"
+kind = "boundary"
+rules = [{ id = "ui-no-db", boundary = { from = ["app/ui/*"], to = ["app/db/*", "app.db", "app.db.*"] }, fix = "call a service in app/services" }]
+expect = []
+diff = '''
+diff --git a/app/services/invoices.py b/app/services/invoices.py
+@@ -1,0 +2 @@
++from app.db import session
+'''

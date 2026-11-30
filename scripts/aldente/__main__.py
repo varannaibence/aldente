@@ -16,6 +16,7 @@ import arena
 import nitpick
 import qa
 import quality
+import rules
 import seed
 import slop
 import ui_audit
@@ -77,8 +78,8 @@ def _guard(a, root, cfg, base):
 
 
 def _ci(a, root, cfg, base):
-    if a.only and a.only not in ("guard", "quality", "ui") and a.only not in cfg["commands"]:
-        print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, ui, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
+    if a.only and a.only not in ("guard", "quality", "rules", "ui") and a.only not in cfg["commands"]:
+        print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, rules, ui, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
         return 2
     return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
 
@@ -95,6 +96,14 @@ def _afk(a, root, cfg, base):
         "run": lambda: afk_loop.run(root, cfg, a),
     }
     return actions[a.action]()
+
+
+def _rules(a, root, cfg, base):
+    if a.all:
+        return rules.everywhere(root, cfg)
+    blocked, lines = rules.check(root, cfg, base)
+    print("\n".join(lines) or "PASS rules")
+    return 1 if blocked else 0
 
 
 def _qa(a, root, cfg, base):
@@ -134,6 +143,7 @@ COMMANDS = {
     "ui": ("render pages in Chromium and audit UI and UX: contrast, targets, focus, clipping, tokens, template tells", lambda a, r, c, b: ui_audit.run(r, c, ui_audit.Request(a.urls, a.viewports or "", a.snapshot or [], a.save or "", a.strict)),
            [("urls", {"nargs": "*", "help": "pages to render; default [ui] urls"}), ("--viewports", {"help": "e.g. 1440x900,390x844"}), ("--snapshot", {"action": "append", "help": "audit a saved snapshot instead of rendering"}),
             ("--save", {"help": "write the rendered snapshot JSON here"}), ("--strict", {"action": "store_true", "help": "exit 1 on advisory findings too"})]),
+    "rules": ("the project's own [[rule]] bans and import boundaries on changed lines; --all lists old occurrences", _rules, BASE + [("--all", {"action": "store_true"})]),
     "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),

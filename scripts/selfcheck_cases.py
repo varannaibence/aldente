@@ -10,7 +10,9 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import config
+import gitdiff
 import hooks
+import rules
 import ui_audit
 
 UI = PACK / "evals" / "ui"
@@ -120,3 +122,24 @@ def check_ui(fail, warn, require=False, regen=False):
     if quiet < 2:
         fail("L11", f"evals/ui.toml needs at least 2 quiet pages of honest design, has {quiet}")
     return len(pages)
+
+
+def check_rules(fail):
+    """Each [[rule]] case fires exactly its expected ids; each rule kind fires somewhere and stays quiet somewhere."""
+    seen = {}
+    data = tomllib.loads((PACK / "evals" / "rules.toml").read_text()).get("case", [])
+    for c in data:
+        rs, bad = rules.load({"rule": c["rules"]})
+        files = gitdiff.drop_moved(gitdiff.parse(c["diff"]))
+        hits = [h for f in files if f.status != "deleted" for h in rules.scan_lines(rs, f.path, getattr(f, "new_lines", f.added))]
+        got, want = sorted({h.rule for h in hits}), sorted(set(c["expect"]))
+        if bad or got != want or ("hits" in c and len(hits) != c["hits"]):
+            fail("E9", f"rule case '{c['name']}': want {want} ({c.get('hits', 'any')} hits), got {got} ({len(hits)} hits) {bad}")
+        seen.setdefault(c["kind"], set()).add(bool(want))
+    for kind in ("ban", "boundary"):
+        if seen.get(kind) != {True, False}:
+            fail("L11", f"evals/rules.toml needs a {kind} case that fires and one that stays quiet")
+    if rules.load({"rule": [{"id": "x", "ban": "(", "fix": "f"}, {"id": "y", "ban": "a"}]})[1] == []:
+        fail("E9", "a rule with a broken regex or no fix was accepted")
+    return len(data)
+

@@ -375,6 +375,7 @@ def main():
     g = run_guard_cases()
     h = cases.run_hook_cases(fail)
     sl = run_slop_cases()
+    rl = cases.check_rules(fail)
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
@@ -384,7 +385,7 @@ def main():
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:
         print(line)
-    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {ui} ui pages, {len(errors)} errors, {len(warnings)} warnings")
+    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {rl} rule cases, {ui} ui pages, {len(errors)} errors, {len(warnings)} warnings")
     return 1 if errors else 0
 
 
