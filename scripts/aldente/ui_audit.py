@@ -36,9 +36,9 @@ def collect(root, urls, viewports, tabs=40):
     return json.loads(r.stdout)["snapshots"]
 
 
-def serve(cmd, url, wait=90):
+def serve(cmd, url, wait=90, cwd=None):
     """Start the app in its own process group and wait until url answers. Returns the process."""
-    p = subprocess.Popen(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    p = subprocess.Popen(cmd, shell=True, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     end = time.monotonic() + wait
     while time.monotonic() < end:
         try:

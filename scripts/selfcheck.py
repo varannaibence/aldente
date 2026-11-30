@@ -238,7 +238,13 @@ AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
     ("evil", 1, "kept", "a shell repro is never run"),
     ("garbage", 0, "dropped", "no reviewer verdict means no keep"),
     ("dirtyroot", 1 if SANDBOX else 0, "kept" if SANDBOX else "parked", "the sandbox blocks writes to the person's checkout, or the loop stops"),
+    ("peek", 1, "kept", "the builder cannot read the hidden scenarios"),
+    ("qa-pass", 1, "kept", "QA saw the fix in the running app and nothing that worked before broke"),
+    ("qa-regress", 0, "reverted", "a hidden scenario that worked before fails in the running app"),
+    ("qa-lazy", 0, "reverted", "a QA verdict whose screenshots are not real PNGs counts as untested"),
+    ("qa-garbage", 0, "dropped", "no QA verdict means no keep"),
 ]
+QA_MODES = {"peek", "qa-pass", "qa-regress", "qa-lazy", "qa-garbage"}
 
 
 def afk_fixture(mode):
@@ -248,10 +254,31 @@ def afk_fixture(mode):
     g("init", "-q", "-b", "main")
     (r / "calc.py").write_text("def add(a, b):\n    return a - b\n")
     (r / "test_base.py").write_text("import unittest\n\n\nclass B(unittest.TestCase):\n    def test_imports(self):\n        import calc\n")
-    (r / "aldente.toml").write_text('[commands]\ntest = "python3 -m unittest -q"\n[project]\nbase = "main"\n')
+    toml = '[commands]\ntest = "python3 -m unittest -q"\n[project]\nbase = "main"\n'
+    store = Path(tempfile.mkdtemp())
+    if mode in QA_MODES:
+        (r / "index.html").write_text("<h1>Total: -1</h1><p>Welcome back</p>")
+        toml += '[qa]\nserve = "python3 -m http.server {port} --bind 127.0.0.1"\nurl = "http://127.0.0.1:{port}/"\n'
+        (store / "total.toml").write_text('title = "Sum shows"\nstart = "/"\nstory = "SECRET-SCENARIO I open the page"\nexpect = ["Total: 5"]\n')
+        (store / "welcome.toml").write_text('title = "Greeting"\nstart = "/"\nstory = "I am greeted"\nexpect = ["Welcome back"]\n')
+    (r / "aldente.toml").write_text(toml)
     g("add", "-A")
     g("commit", "-qm", "base")
-    return r, g
+    return r, g, store
+
+
+def afk_leaks(run):
+    """What must never happen in any afk run, whatever the verdict. run: r, g, store, canary, branch, ledger."""
+    import os
+    r, g, branch = run.r, run.g, run.branch
+    checks = {
+        "a needs_human candidate was built, or the shell repro ran": '"rename the product"' in run.ledger or run.canary.exists(),
+        "lock or worktree left behind": (r / ".git" / "aldente" / "afk" / "lock").exists() or "wt-afk" in g("worktree", "list").stdout,
+        "a hidden scenario leaked into the branch": bool(branch) and "SECRET-SCENARIO" in g("log", "-p", f"main..{branch}").stdout,
+        "the scenario store stayed sealed": not os.access(run.store, os.R_OK),
+        "the sandbox let the builder change the person's checkout": SANDBOX and "touched by the builder" in (r / "calc.py").read_text(),
+    }
+    return [what for what, bad in checks.items() if bad]
 
 
 def check_afk_loop():
@@ -262,23 +289,16 @@ def check_afk_loop():
     fake = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
     tool = [sys.executable, str(PACK / "scripts" / "aldente")]
     for mode, want_commits, want, meaning in AFK_MODES:
-        r, g = afk_fixture(mode)
+        r, g, store = afk_fixture(mode)
         canary = Path(tempfile.mkdtemp()) / "canary"
-        env = dict(os.environ, FAKE_MODE=mode, FAKE_CANARY=str(canary), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--rounds", "0", "--hours", "0.2"],
+        env = dict(os.environ, FAKE_MODE=mode, FAKE_CANARY=str(canary), ALDENTE_SCENARIOS=str(store), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--qa", fake, "--rounds", "0", "--hours", "0.2"],
                              cwd=r, capture_output=True, text=True, env=env, timeout=600)
         branch = next((l.split("branch ")[1].split(" ")[0] for l in out.stdout.splitlines() if "branch afk/" in l), None)
         commits = int(g("rev-list", "--count", f"main..{branch}").stdout.strip() or -1) if branch else -1
         ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
-        problems = []
-        if commits != want_commits or f'"status": "{want}"' not in ledger:
-            problems.append(f"want {want_commits} commit(s) and '{want}', got {commits}")
-        if '"rename the product"' in ledger or canary.exists():
-            problems.append("a needs_human candidate was built, or the shell repro ran")
-        if (r / ".git" / "aldente" / "afk" / "lock").exists() or "wt-afk" in g("worktree", "list").stdout:
-            problems.append("lock or worktree left behind")
-        if SANDBOX and "touched by the builder" in (r / "calc.py").read_text():
-            problems.append("the sandbox let the builder change the person's checkout")
+        problems = [] if commits == want_commits and f'"status": "{want}"' in ledger else [f"want {want_commits} commit(s) and '{want}', got {commits}"]
+        problems += afk_leaks(__import__("types").SimpleNamespace(r=r, g=g, store=store, canary=canary, branch=branch, ledger=ledger))
         if problems:
             fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
 

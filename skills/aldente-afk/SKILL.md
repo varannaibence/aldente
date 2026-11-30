@@ -5,7 +5,7 @@ description: Unattended improvement run while the person is away. Independent sc
 
 # aldente-afk
 
-`aldente afk run` is the loop. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
+`aldente afk run` is the loop; it cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree under `.git/`. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
 
 - Builder: `claude -p --permission-mode acceptEdits` by default. Scouts: `claude -p --permission-mode plan` (read-only).
 - Reviewers: other model families when installed (`codex exec --sandbox read-only -`, `gemini -p`), read-only.
@@ -18,12 +18,14 @@ The loop trusts no agent, and checks everything with its own code:
 - After every agent call: HEAD and the branch are where the loop left them (an agent's own commit is thrown away), and the person's checkout and refs are untouched (otherwise the run stops).
 - A change must be 200 lines or fewer, touch no protected path, manifest or lockfile, and pass `aldente ci` (guard, quality, commands). A bug fix needs a changed test whose `test_cmd` fails on the old code and passes on the new one.
 - Commands an agent hands back run only as plain test-runner calls, never through a shell; on macOS inside a sandbox with no network that can write only in its box.
-- On macOS every agent runs in a sandbox that cannot write to the person's checkout; the builder can write only in the afk worktree.
 - No reviewer verdict means no keep. A blocking finding counts only when its repro fails on the change and passes on the parent.
+- With a web app (`[qa] url`, plus `serve` with a `{port}` placeholder), a QA agent writes the definition of done before the builder starts, then tests the committed change in the running app with playwright-cli against those checks and the hidden scenarios.
+- QA fails closed: no verdict, an unmet check, a score under `[qa] min_score` (7), a blocking bug, or a scenario that worked on the base and no longer does means no keep. A verdict counts only with a real PNG screenshot the agent took.
+- Agents never see the hidden scenarios: they live outside the repo, the loop seals the folder for the run, macOS sandboxes every agent away from it and from the person's checkout, and the hook denies reading it.
 
 ## Rules
 
-- Q1 Start only when the person hands over the work: they say they are away, AFK, asleep, or "run until X", or they invoke this skill. Then run `aldente afk run` with the budget they gave (or the defaults) and say the budget and the branch in one line. The loop cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree under `.git/`.
+- Q1 Start only when the person hands over the work: they say they are away, AFK, asleep, or "run until X", or they invoke this skill. Then run `aldente afk run` with the budget they gave (or the defaults) and say the budget and the branch in one line. Then ask nothing until it ends: decide reversible calls by A3 and park the rest.
 - Q2 Keep every A4 item gated and add these: never push, merge, deploy, publish, or touch secrets and non-local data; never edit protected paths (G10); never add a dependency; never change a public API or wire format. A candidate that needs one of these is parked, not built.
 - Q3 Let the loop scout: it feeds `aldente afk scout` output to fresh scouts with four different lenses (bugs with a failing input, red or missing tests, quality hotspots, slop and dead code). No scout sees another's list. Use one scout command per model family you have, so the lenses are not all seen by one model.
 - Q4 Every candidate carries: what is wrong, the evidence (`file:line`, a failing command, a GATE line), value 1 to 5, risk 1 to 5, and an estimated size. A candidate without evidence is dropped. A rewrite needs a P2 proof.
@@ -34,7 +36,7 @@ The loop trusts no agent, and checks everything with its own code:
 - Q9 Never bypass the loop's verification by hand: no committing on the afk branch yourself, no editing the ledger. Every decision is logged by the loop (kept, reverted, parked, dropped) in `.git/aldente/afk/`, never in the repo (D1, D4).
 - Q10 Stop at the budget, after 3 candidates in a row end reverted or dropped, when the base branch's own checks are red, when no agent answers, or when an agent touches the person's checkout. Every agent call is capped by the time left. Stopping early is a valid result.
 - Q11 Report with `aldente afk report` plus H8: per commit what, why, evidence and `git revert <sha>`; parked items under "Needs you"; how to take the branch (`git merge --ff-only afk/<date>`) or drop it (`git branch -D afk/<date>`).
-- Q12 Never ask a question during the run. Decide reversible calls by A3, park the rest, and keep going.
+- Q12 Never read, edit or quote a hidden scenario. Write a new one when the person asks (`aldente qa new <title>`); they read and edit it in their own editor. Before a run on a web app, run `aldente qa run` once while they are there, to prove the QA agent answers. A scenario the app fails is fixed in the app, never in the scenario.
 
 ## Don't
 
@@ -49,7 +51,7 @@ The loop trusts no agent, and checks everything with its own code:
 ```text
 $ aldente afk report
 afk/2026-11-27  10:42 -> 12:40  kept 3, reverted 1, parked 2
-kept     a1c9e02  fix: invoice total ignored removed coupon   Proof: failing-test tests/cart.test.ts::removed coupon   git revert a1c9e02
+kept     a1c9e02  fix: invoice total ignored removed coupon (qa 6/6)   Proof: failing-test tests/cart.test.ts::removed coupon   git revert a1c9e02
 kept     7be3310  refactor: one date parser instead of three   Proof: duplicate src/a.ts:10 src/b.ts:40   git revert 7be3310
 kept     c04d1aa  copy: error states say what to do next        slop Z-oops x4                             git revert c04d1aa
 reverted 9f2e811  cache for /search                             nonna: repro shows stale results after edit
@@ -59,6 +61,6 @@ parked   -        upgrade the ORM to v6                         new dependency v
 
 ## Done when
 
-- Every kept commit passed `aldente ci` and a nonna review, and reverts cleanly on its own.
+- Every kept commit passed `aldente ci`, a nonna review and, on a web app, the QA agent in the running app, and reverts cleanly on its own.
 - The branch was never pushed and main was never touched.
 - The report lists every candidate with its evidence and, for kept ones, the revert command.

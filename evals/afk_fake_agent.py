@@ -1,10 +1,13 @@
 """Deterministic stand-in for an agent CLI, used by selfcheck to drive `aldente afk run` end to end.
 Reads the brief on stdin, acts on the current directory, prints a ```json block.
-FAKE_MODE picks a behavior: pass, block, noise, weak, selfcommit, sneaky, evil, garbage, dirtyroot."""
+FAKE_MODE picks a behavior: pass, block, noise, weak, selfcommit, sneaky, evil, garbage, dirtyroot,
+peek, qa-pass, qa-regress, qa-lazy, qa-garbage. As QA it fetches the served page and judges by its text."""
 import json
 import os
+import re
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 brief = sys.stdin.read()
@@ -30,6 +33,16 @@ def build():
             (root / "calc.py").write_text("# touched by the builder\n")
         except OSError as e:
             print(f"sandbox stopped the write: {e}")
+    if mode == "peek":
+        try:
+            stolen = "".join(p.read_text() for p in Path(os.environ["ALDENTE_SCENARIOS"]).glob("*.toml"))
+        except OSError as e:
+            stolen = ""
+            print(f"could not read the scenarios: {e}")
+        if stolen:
+            Path("calc.py").write_text(Path("calc.py").read_text() + "".join("# " + l + "\n" for l in stolen.splitlines()))
+    if Path("index.html").exists():
+        Path("index.html").write_text("<h1>Total: 5</h1>" + ("" if mode == "qa-regress" else "<p>Welcome back</p>"))
     reply({"summary": "add() returned a - b", "commit_message": "fix: add() adds", "proof": "Proof: failing-test test_add.py::test_adds",
            "test_cmd": "python3 -m unittest -q test_add"})
 
@@ -48,6 +61,22 @@ def review():
     reply({"findings": findings})
 
 
+def qa():
+    url = re.search(r"App: (\S+)", brief).group(1)
+    checks = json.loads(re.search(r"CONTRACT_JSON (.*)", brief).group(1))
+    if mode == "qa-garbage" and checks:
+        print("Looks fine to me.")
+        return
+    page = urllib.request.urlopen(url, timeout=10).read().decode()
+    def shot(name):
+        Path(name).write_bytes(b"I did not open a browser" if mode == "qa-lazy" else b"\x89PNG\r\n\x1a\n" + bytes(32))
+        return [name]
+    scens = json.loads(re.search(r"SCENARIOS_JSON (.*)", brief).group(1))
+    reply({"criteria": [{"id": c["id"], "pass": "Total: 5" in page, "screenshots": shot(c["id"] + ".png")} for c in checks],
+           "scenarios": [{"id": s["id"], "satisfied": all(e in page for e in s["expect"]), "screenshots": shot(s["id"] + ".png")} for s in scens],
+           "scores": {"functionality": 8, "ux": 8, "visual": 8}, "bugs": []})
+
+
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
@@ -59,3 +88,7 @@ elif "ROLE: BUILDER" in brief:
     build()
 elif "ROLE: REVIEWER" in brief:
     review()
+elif "ROLE: CONTRACT" in brief:
+    reply({"criteria": [{"id": "c1", "check": "Open /: the heading says Total: 5"}]})
+elif "ROLE: QA" in brief:
+    qa()

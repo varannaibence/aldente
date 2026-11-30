@@ -11,7 +11,7 @@ description: Drive the product's interface the way a person does, in a real brow
 
 - I1 Trust only what shows on screen and in the accessibility tree, never what the code says it renders.
 - I2 Start the app the way the project already does: `webServer` in `playwright.config`, then the dev or start script. Make runs deterministic: seed data, `TZ=UTC`, a fixed locale, a frozen clock, reduced motion.
-- I3 Golden journeys are plain Playwright tests in `e2e/journeys/<flow>.spec.ts`, 30 lines or fewer each, about 10 per product: only the flows a user must be able to do or that make money (sign up, log in, core create and edit, checkout, settings). They run at 1280x800 and 390x844.
+- I3 Golden journeys are plain Playwright tests in `e2e/journeys/<flow>.spec.ts`, 30 lines or fewer each, about 10 per product: only the flows a user must be able to do or that make money (sign up, log in, core create and edit, checkout, settings). They run at 1280x800 and 390x844. Stories that decide whether the product works also become hidden scenarios (`aldente qa new`).
 - I4 Locate elements by role, label or text (`getByRole`, `getByLabel`), never CSS or XPath, so a journey breaks exactly when a person or a screen reader would lose the control. Wait on visible state, never on sleeps.
 - I5 The fixture fails a journey on any console error, uncaught page error, failed request, or 4xx/5xx response not on that journey's allow list with a reason.
 - I6 Every `snap(name)` checkpoint runs axe (WCAG 2.2 AA tags) and a screenshot diff. Only new serious or critical violations fail. The baseline counts per checkpoint and rule may only go down.

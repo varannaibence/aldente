@@ -26,6 +26,7 @@ CANDIDATES = {
     "builder": ["claude -p --permission-mode acceptEdits"],
     "scouts": ["claude -p --permission-mode plan"],
     "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
+    "qa": ['claude -p --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
 
 
@@ -80,22 +81,23 @@ def works(cmd, cwd, profile=None):
     return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
 
 
-def _wanted(cfg, a):
+def _wanted(cfg, a, qa_on):
     """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
     conf = cfg.get("afk") or {}
-    builder = a.builder or conf.get("builder")
+    builder, qa = a.builder or conf.get("builder"), getattr(a, "qa", None) or conf.get("qa")
     installed = [c for c in CANDIDATES["reviewers"] if shutil.which(shlex.split(c)[0])]
-    return {
+    wanted = {
         "builder": [builder] if builder else CANDIDATES["builder"],
         "scouts": a.scout or conf.get("scouts") or CANDIDATES["scouts"],
         "reviewers": a.reviewer or conf.get("reviewers") or installed,
     }
+    return dict(wanted, qa=[qa] if qa else CANDIDATES["qa"]) if qa_on else wanted
 
 
-def choose(cfg, a, cwd, profile=None):
+def choose(cfg, a, cwd, profile=None, qa_on=False):
     """Pick agents and prove each answers before any branch exists. Raises SystemExit with the reason."""
     chosen, broken = {}, []
-    for role, cmds in _wanted(cfg, a).items():
+    for role, cmds in _wanted(cfg, a, qa_on).items():
         chosen[role] = []
         for c in cmds:
             good, tail = works(c, cwd, profile)
@@ -108,7 +110,7 @@ def choose(cfg, a, cwd, profile=None):
         raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Fix or log in, then rerun:\n  " + "\n  ".join(broken))
     for b in broken:
         print(f"WARN skipping {b}", file=sys.stderr)
-    return dict(chosen, builder=chosen["builder"][0])
+    return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if qa_on else {}))
 
 
 def safe_argv(cmd, cfg):

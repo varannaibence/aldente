@@ -14,6 +14,7 @@ import afk
 import afk_loop
 import arena
 import nitpick
+import qa
 import quality
 import seed
 import slop
@@ -96,6 +97,15 @@ def _afk(a, root, cfg, base):
     return actions[a.action]()
 
 
+def _qa(a, root, cfg, base):
+    """Hidden user scenarios and a QA pass over the running app, outside the afk loop."""
+    if a.action == "new":
+        return qa.new(root, cfg, " ".join(a.title) or "untitled scenario")
+    if a.action == "list":
+        return qa.listing(root, cfg)
+    return qa.run_once(root, cfg, a, afk_loop.BRIEFS)
+
+
 def _hook(a, root, cfg, base):
     if a.event == "session-start":
         return hooks.session_start(PACK / "skills" / "aldente" / "SKILL.md")
@@ -128,6 +138,9 @@ COMMANDS = {
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
+    "qa": ("hidden user scenarios and a QA agent that tests the running app like a person", _qa,
+           [("action", {"choices": ["new", "list", "run"]}), ("title", {"nargs": "*", "help": "new: the scenario title"}), ("--qa", {"help": "QA agent command"}),
+            ("--timeout", {"type": int, "default": 1800})]),
     "hook": ("harness hooks (JSON on stdin)", _hook, [("event", {"choices": ["pre-tool", "stop", "session-start", "prompt"]})]),
     "init": ("write an inferred aldente.toml, or print hook settings", lambda a, r, c, b: init.print_hooks() if a.hooks else init.write(r), [("--hooks", {"action": "store_true"})]),
 }

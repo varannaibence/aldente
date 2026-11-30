@@ -37,12 +37,19 @@ def transcript(root, case):
 
 def run_hook_cases(fail):
     data = tomllib.loads((PACK / "evals" / "hooks.toml").read_text())
-    root = Path(tempfile.mkdtemp())
+    root, store = Path(tempfile.mkdtemp()).resolve(), Path(tempfile.mkdtemp()).resolve()
+    (store / "total.toml").write_text('title = "t"\n')
+    fill = lambda s: s.replace("{store}", str(store)).replace("{root}", str(root))
     n = 0
     for c in data.get("pre", []):
         cfg = json.loads(json.dumps(config.DEFAULTS))
         cfg["skills"].update(dirs=[str(PACK / "skills")], gate=c.get("gate", "deny"))
-        event = {"tool_name": "Bash", "tool_input": {"command": c["command"]}} if "command" in c else {"tool_name": "Write", "tool_input": {"file_path": str(root / c["write"])}}
+        cfg["qa"] = {"scenarios": str(store)}
+        if "tool" in c:
+            key = {"Bash": "command", "Grep": "path", "Glob": "path"}.get(c["tool"], "file_path")
+            event = {"tool_name": c["tool"], "tool_input": {key: fill(c["target"])}}
+        else:
+            event = {"tool_name": "Bash", "tool_input": {"command": c["command"]}} if "command" in c else {"tool_name": "Write", "tool_input": {"file_path": str(root / c["write"])}}
         event["transcript_path"] = transcript(root, c)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

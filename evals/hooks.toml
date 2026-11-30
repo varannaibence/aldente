@@ -106,6 +106,42 @@ skills = []
 gate = "off"
 expect = "none"
 
+[[pre]]
+name = "holdout: reading a hidden scenario"
+tool = "Read"
+target = "{store}/total.toml"
+expect = "deny"
+
+[[pre]]
+name = "holdout: grepping a folder that holds the scenarios"
+tool = "Grep"
+target = "{store}/.."
+expect = "deny"
+
+[[pre]]
+name = "holdout: cat through the shell"
+tool = "Bash"
+target = "cat {store}/total.toml"
+expect = "deny"
+
+[[pre]]
+name = "holdout: overwriting an existing scenario"
+tool = "Write"
+target = "{store}/total.toml"
+expect = "deny"
+
+[[pre]]
+name = "holdout: writing a new scenario when asked"
+tool = "Write"
+target = "{store}/checkout.toml"
+expect = "none"
+
+[[pre]]
+name = "holdout: reading project files is untouched"
+tool = "Read"
+target = "{root}/src/cart.py"
+expect = "none"
+
 [[prompt]]
 name = "prompt before the router is loaded"
 skills = []

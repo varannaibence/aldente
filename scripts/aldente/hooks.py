@@ -5,6 +5,7 @@ from pathlib import Path
 
 import ci
 import gitdiff
+import qa
 import skillgate
 import slop
 from config import match
@@ -109,8 +110,25 @@ def _pre_edit(event, tool, inp, root, cfg):
     return 0
 
 
+def _holdout(tool, inp, root, cfg):
+    """Agents never read the hidden scenarios. Writing a new one on request is fine; reading it back is not."""
+    s = qa.store(root, cfg)
+    if tool == "Bash":
+        cmd = inp.get("command", "")
+        peek = any(m in cmd for m in (str(s), str(s).replace(str(Path.home()), "~"), "aldente/scenarios"))
+    else:
+        path = inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or ""
+        peek = qa.hidden(path, root, cfg) and not (tool == "Write" and not Path(path).exists())
+    if not peek:
+        return None
+    return _out("deny", f"[Q12] Holdout user scenarios are hidden from agents so no code is tuned to them. You may write a new one when asked, never read or edit one; a human edits them in their own editor ({s}).")
+
+
 def _pre_tool(event, root, cfg):
     tool, inp = event.get("tool_name", ""), event.get("tool_input", {}) or {}
+    peek = _holdout(tool, inp, root, cfg)
+    if peek is not None:
+        return peek
     if tool == "Bash":
         return _pre_bash(inp.get("command", ""), cfg)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):

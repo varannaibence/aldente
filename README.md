@@ -31,7 +31,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-unslop-text` | strip AI-sounding prose and invented proof in English and Hungarian via `aldente slop` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
-| `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings) and keeps or rolls back each small commit |
+| `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings), a QA agent tests web apps in the running app against a pre-agreed definition of done and hidden scenarios, and each small commit is kept or rolled back |
 | `aldente-quality` | function length, nesting, params, branches and duplication; blocks only what a change adds or worsens |
 
 ## Install
@@ -69,6 +69,9 @@ test = "pnpm vitest run"
 expert = "senior accountant, Hungarian VAT and IFRS"
 [pause]
 always = ["deploy"]
+[qa]                  # web apps: the afk QA agent starts this and tests it like a person
+serve = "pnpm vite --port {port}"
+url = "http://127.0.0.1:{port}/"
 [allow]               # human-only, expiring exceptions
 "G2:src/vendor/sdk.ts" = { why = "upstream types broken, #812", until = "2027-03-01" }
 ```
@@ -89,6 +92,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
 | `aldente afk run [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed |
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
+| `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
 | `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |

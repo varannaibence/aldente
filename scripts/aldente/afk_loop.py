@@ -17,6 +17,7 @@ import afk
 import afk_agents as ag
 import gitdiff
 import patterns as P
+import qa
 from config import match
 
 PACK = Path(__file__).resolve().parents[2]
@@ -29,6 +30,7 @@ ARGS = [
     ("--builder", {"help": "agent command that edits files; prompt on stdin, or {prompt_file}"}),
     ("--scout", {"action": "append", "help": "read-only scout agent command (repeatable)"}),
     ("--reviewer", {"action": "append", "help": "read-only reviewer agent command, ideally another model family (repeatable)"}),
+    ("--qa", {"help": "QA agent command that drives the running app with playwright-cli"}),
     ("--timeout", {"type": int, "default": 1800, "help": "seconds per agent call (never past the deadline)"}),
 ]
 LENSES = ["bugs a user would hit, with a failing input", "red, flaky or missing tests for recent changes",
@@ -54,9 +56,16 @@ class Ctx:
     deadline: float = 0.0
     scratch: Path = field(default_factory=lambda: Path(tempfile.mkdtemp(prefix="aldente-afk-")).resolve())
     profiles: dict = field(default_factory=dict)
+    qa: dict = field(default_factory=dict)
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
+
+    def ask(self, cmd, brief, cwd, profile=None):
+        """One agent call followed by the HEAD and checkout checks. Returns (verdict or None, output)."""
+        data, out, rc = ag.call(cmd, brief, cwd, self.left(), profile)
+        moved = after_agent(self)
+        return (data if rc == 0 and not moved else None), out
 
 
 def user_state(root):
@@ -233,9 +242,10 @@ def commit(ctx, cand, built):
     return "git commit failed (a hook rejected it?):\n" + (r.stdout + r.stderr)[-2000:]
 
 
-def build_once(ctx, cand, feedback):
+def build_once(ctx, cand, feedback, checks):
     """One builder round. Returns (built dict, failure or None)."""
-    brief = BRIEFS["builder"].format(candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback)
+    done = "\n".join(f"- {c['check']}" for c in checks) or "(no web app configured: aldente ci and review decide)"
+    brief = BRIEFS["builder"].format(candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
     built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:
@@ -244,25 +254,36 @@ def build_once(ctx, cand, feedback):
     return built, failure
 
 
+def judged(ctx, cand, checks):
+    """QA in the running app, then code review, on the committed change. Returns (feedback or None, rejected)."""
+    problems, verdict = qa.check(ctx, BRIEFS, checks) if ctx.qa else ([], True)
+    if problems:
+        return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
+    _, ci_out = ci_check(ctx)
+    valid, blocking = review(ctx, cand, ci_out)
+    if not valid:
+        return "no reviewer gave a verdict", False
+    return ("Independent review found reproducible problems. Fix them:\n" + "\n".join(blocking)) if blocking else None, True
+
+
 def attempt(ctx, cand):
-    """Build, verify, commit, review, with fix rounds. Returns (status, why, sha)."""
+    """Build, verify, commit, QA, review, with fix rounds. Returns (status, why, sha)."""
     feedback, rejected = "", False
+    checks = qa.contract(ctx, BRIEFS, cand) if ctx.qa else []
     for _ in range(ctx.a.rounds + 1):
         if time.time() > ctx.deadline:
             break
-        built, failure = build_once(ctx, cand, feedback)
+        built, failure = build_once(ctx, cand, feedback, checks)
         if failure:
             feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
             continue
-        _, ci_out = ci_check(ctx)
-        valid, blocking = review(ctx, cand, ci_out)
-        if valid and not blocking:
+        feedback, rejected = judged(ctx, cand, checks)
+        if feedback is None:
             ctx.kept_sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
-            return "kept", str(built.get("summary") or cand.get("title")), ctx.kept_sha
+            why = str(built.get("summary") or cand.get("title")) + (f" ({ctx.qa['last']})" if ctx.qa else "")
+            return "kept", why, ctx.kept_sha
         gitdiff.git(ctx.wt, "reset", "-q", "--soft", ctx.kept_sha)
         ctx.head = ctx.kept_sha
-        feedback = ("Independent review found reproducible problems. Fix them:\n" + "\n".join(blocking)) if valid else "no reviewer gave a verdict"
-        rejected = bool(valid)
     reset(ctx)
     return ("reverted" if rejected else "dropped"), feedback.splitlines()[-1][:200] if feedback else "out of time", "-"
 
@@ -300,8 +321,10 @@ def new_branch(root, d):
 
 def run(root, cfg, a):
     root = Path(root).resolve()
-    readonly = ag.confine(write_deny=[root])
-    agents = ag.choose(cfg, a, root, readonly)
+    scens, qa_on = qa.holdout(root, cfg)
+    hold = qa.store(root, cfg)
+    readonly = ag.confine(read_deny=[hold], write_deny=[root])
+    agents = ag.choose(cfg, a, root, readonly, qa_on)
     d = setup(root)
     ctx = None
     log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
@@ -309,8 +332,10 @@ def run(root, cfg, a):
         branch, wt = new_branch(root, d)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root), time.time() + a.hours * 3600)
-        ctx.profiles = {"readonly": readonly, "builder": ag.confine([], [root], [wt])}
-        return loop(ctx, log)
+        ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
+        ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
+        with qa.sealed(hold):
+            return loop(ctx, log)
     except (Tampered, SystemExit) as e:
         log("parked", "run stopped", str(e)[:200])
         print(f"aldente afk: stopped: {e}", file=sys.stderr)
@@ -326,6 +351,8 @@ def loop(ctx, log):
     if rc:
         log("parked", "base checks are red", (out.strip().splitlines() or ["aldente ci failed"])[-1][:200])
         return 1
+    if ctx.qa:
+        ctx.qa["baseline"] = qa.baseline(ctx, BRIEFS)
     kept = misses = 0
     for cand in scout(ctx):
         if time.time() > ctx.deadline or kept >= ctx.a.max_commits or misses >= 3:
@@ -348,3 +375,4 @@ def finish(ctx):
     print(f"aldente afk: branch {ctx.branch} (never pushed).")
     afk.report(ctx.root)
     print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")
+
