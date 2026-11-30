@@ -3,6 +3,7 @@ import contextlib
 import fnmatch
 import io
 import json
+import os
 import re
 import sys
 import tempfile
@@ -343,7 +344,7 @@ def main():
     g = run_guard_cases()
     h = cases.run_hook_cases(fail)
     sl = run_slop_cases()
-    ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv, regen="--regen-ui" in sys.argv)
+    ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
     check_afk_loop()
