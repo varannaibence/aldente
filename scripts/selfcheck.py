@@ -46,6 +46,16 @@ fail = lambda code, msg: errors.append(f"FAIL {code} {msg}")
 warn = lambda code, msg: warnings.append(f"WARN {code} {msg}")
 
 
+def pack_files():
+    """What the pack ships: git's tracked and not-ignored files, or a plain walk of an installed copy."""
+    import subprocess
+    r = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=PACK, capture_output=True, text=True)
+    if r.returncode == 0 and r.stdout.strip():
+        return [f for f in r.stdout.splitlines() if (PACK / f).is_file()]
+    skip = (".git/", "evals/out/", "node_modules/")
+    return [p.relative_to(PACK).as_posix() for p in PACK.rglob("*") if p.is_file() and not p.relative_to(PACK).as_posix().startswith(skip) and "__pycache__" not in p.parts]
+
+
 def frontmatter(text):
     m = re.match(r"---\n(.*?)\n---\n", text, re.S)
     if not m:
@@ -139,10 +149,8 @@ def lint():
             if j > 0.35:
                 fail("L7", f"{a} vs {b}: descriptions overlap {j:.2f} (max 0.35). Give each skill its own moment.")
 
-    for p in PACK.rglob("*"):
-        rel = p.relative_to(PACK).as_posix()
-        if p.is_dir() or rel == ".git" or rel.startswith((".git/", "evals/out/")) or "__pycache__" in rel:
-            continue
+    for rel in pack_files():
+        p = PACK / rel
         if not any(fnmatch.fnmatch(rel, g) for g in ALLOWED_FILES):
             fail("L10", f"{rel} is not in the pack's file allowlist")
         if p.suffix == ".py" and p.read_text().count("\n") > 400:
