@@ -118,7 +118,9 @@ def as_int(value, default):
 
 def scout(ctx):
     """Returns ranked candidates. Raises SystemExit when no scout gave a usable answer."""
-    _, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
+    rc, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
+    if rc:
+        raise SystemExit("aldente afk scout failed: " + (machine.strip().splitlines() or ["no output"])[-1][:200])
     found, answered, errors = [], 0, []
     for i, lens in enumerate(LENSES):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]

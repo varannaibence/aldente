@@ -31,7 +31,7 @@ def scout(root, cfg, base):
             print(f"  {name:7} {'red: ' + ci.gate_line(name, cmd, rc, out, log)[:160] if rc else 'green'}")
     tracked = gitdiff.git(root, "ls-files").splitlines()
     hits = []
-    for kind in ("ui", "text"):
+    for kind in ("text",):
         patterns = slop.load(kind)
         for p in tracked:
             e = slop.ext(p)
