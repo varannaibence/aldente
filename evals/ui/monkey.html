@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Coupons</title>
+<style>body { margin: 0; padding: 16px; font-family: Georgia, serif; } input { width: 12ch; } .row { display: flex; gap: 8px; margin: 8px 0; }</style></head>
+<body>
+<h1>Coupons</h1>
+<div class="row"><label>Code <input id="code" name="code"></label><button id="apply" type="button">Apply</button></div>
+<div class="row"><button type="button" id="more">Show more</button><button type="button" id="less">Show less</button></div>
+<p id="out">No coupon yet.</p>
+<script>
+  const code = document.getElementById("code");
+  code.addEventListener("input", () => { code.style.width = Math.max(12, code.value.length) + "ch"; });
+  document.getElementById("apply").addEventListener("click", () => {
+    const rule = { SPRING: 10 }[code.value.trim().toUpperCase()];
+    document.getElementById("out").textContent = "Discount: " + rule.toFixed(0) + "%";
+  });
+  document.getElementById("more").addEventListener("click", () => { document.getElementById("out").hidden = false; });
+  document.getElementById("less").addEventListener("click", () => { document.getElementById("out").hidden = true; });
+</script>
+</body></html>

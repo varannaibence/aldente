@@ -133,7 +133,7 @@ def scout(ctx):
         found += [dict(c, lens=lens) for c in data["candidates"] if isinstance(c, dict)]
     if not answered:
         raise SystemExit("no scout gave a usable answer: " + "; ".join(errors[:2]))
-    return rank(found)
+    return rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
 
 
 def rank(cands):

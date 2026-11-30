@@ -20,6 +20,7 @@ from pathlib import Path
 import afk_agents as ag
 import gitdiff
 import ui_audit
+import ui_monkey
 
 PNG = b"\x89PNG\r\n\x1a\n"
 SCORES = ("functionality", "ux", "visual")
@@ -208,6 +209,17 @@ def baseline(ctx, briefs):
     if not isinstance(data, dict):
         raise SystemExit("the QA agent gave no verdict on the base app; check `aldente qa run` by hand")
     return passed(data, "scenarios", "satisfied", box) & {s["id"] for s in ctx.qa["scenarios"]}
+
+
+def monkey_candidates(ctx, steps=40, seeds=(1, 2, 3)):
+    """Bugs a seeded random walk finds in the running base app. Skipped, with a warning, when Playwright is missing."""
+    try:
+        with running(ctx.cfg, ctx.wt) as url:
+            runs = ui_monkey.explore(ctx.wt, [url], [[1440, 900], [390, 844]], steps, list(seeds))
+    except (RuntimeError, OSError, ValueError, KeyError) as e:
+        print(f"WARN random-use pass skipped: {e}", file=sys.stderr)
+        return []
+    return ui_monkey.candidates(runs, steps)
 
 
 def contract(ctx, briefs, cand):

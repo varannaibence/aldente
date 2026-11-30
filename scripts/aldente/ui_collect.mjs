@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Playwright comes from the project (or ALDENTE_PLAYWRIGHT_FROM, or the global npm root), never from the pack.
-function playwright() {
+export function playwright() {
   const bases = [process.env.ALDENTE_PLAYWRIGHT_FROM, process.cwd()].filter(Boolean).map((b) => resolve(b));
   const global = spawnSync("npm", ["root", "-g"], { encoding: "utf8" });
   if (global.status === 0) bases.push(dirname(global.stdout.trim()));
@@ -23,7 +23,7 @@ function playwright() {
 }
 
 // Everything below up to tabThrough() runs inside the page: the functions are serialized and evaluated there.
-const INTER = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[tabindex]:not([tabindex="-1"])';
+export const INTER = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[tabindex]:not([tabindex="-1"])';
 const NAMED = "a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem]";
 const CLICKABLE = "a,button,summary,[role=button],[role=link],[role=tab],[role=menuitem]";
 const HIDDEN = '[aria-hidden="true"],[inert],[role="img"],[role="presentation"]';
@@ -322,8 +322,7 @@ async function renderAll(page, opts, errors) {
   return snaps;
 }
 
-async function main() {
-  const opts = JSON.parse(process.argv[2] || "{}");
+export async function withBrowser(fn) {
   const pw = playwright();
   if (!pw) {
     console.error("aldente ui: Playwright not found. Install it in the project: npm i -D playwright && npx playwright install chromium");
@@ -331,13 +330,18 @@ async function main() {
   }
   const browser = await pw.chromium.launch();
   try {
-    const page = await browser.newPage({ deviceScaleFactor: 1, bypassCSP: true });
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    process.stdout.write(JSON.stringify({ snapshots: await renderAll(page, opts, errors) }));
+    return await fn(browser);
   } finally {
     await browser.close();
   }
 }
 
-await main();
+async function main(browser) {
+  const opts = JSON.parse(process.argv[2] || "{}");
+  const page = await browser.newPage({ deviceScaleFactor: 1, bypassCSP: true });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  process.stdout.write(JSON.stringify({ snapshots: await renderAll(page, opts, errors) }));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await withBrowser(main);

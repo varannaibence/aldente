@@ -15,6 +15,7 @@ import hooks
 import lessons
 import rules
 import ui_audit
+import ui_monkey
 
 UI = PACK / "evals" / "ui"
 
@@ -160,3 +161,25 @@ def check_lessons(fail):
     if results != [1, 1, 0, 0] or states != ["closed", "closed"]:
         fail("E9", f"lesson close accepted a missing rule or test, or refused a real one: {results} {states}")
 
+
+def check_monkey(fail, warn, require=False):
+    """Seeded random use finds both planted bugs, replays identically from its seed, stays quiet on honest pages,
+    and never runs against a remote site."""
+    if ui_monkey.local("https://example.com") or not ui_monkey.local("http://127.0.0.1:5173/") or not ui_monkey.local("http://app.test/"):
+        fail("E8", "monkey mode would run against a remote site, or refuses a local one")
+    runs = [{"url": "u", "vw": 1440, "seed": 3, "actions": 2, "problem": "uncaught error: x", "trace": []}] * 2
+    if len(ui_monkey.candidates(runs, 30)) != 1 or "--seed 3" not in ui_monkey.candidates(runs, 30)[0]["evidence"]:
+        fail("E8", "monkey failures do not become one bug candidate each with a replay seed")
+    page = lambda n: (UI / n).resolve().as_uri()
+    try:
+        bad = ui_monkey.explore(PACK, [page("monkey.html")], [[1440, 900]], 30, [1, 2, 2])
+        good = ui_monkey.explore(PACK, [page("clean.html"), page("clean-dark.html")], [[1440, 900], [390, 844]], 40, [1, 2])
+    except (RuntimeError, OSError, ValueError) as e:
+        (fail if require else warn)("E8", f"monkey mode not exercised: {e}")
+        return
+    problems = [r["problem"] for r in bad]
+    if "sideways" not in problems[0] or "uncaught error" not in problems[1] or bad[1]["trace"] != bad[2]["trace"]:
+        fail("E8", f"monkey on evals/ui/monkey.html: want overflow (seed 1), an uncaught error (seed 2) and an identical replay, got {problems}")
+    noisy = [f"{r['url'].rsplit('/', 1)[-1]} seed {r['seed']} @{r['vw']}: {r['problem']}" for r in good if r["problem"]]
+    if noisy:
+        fail("E8", f"monkey broke an honest page: {noisy}")

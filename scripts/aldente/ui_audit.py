@@ -11,6 +11,7 @@ import checks
 from dataclasses import dataclass, field
 from ui_rules import IGNORE, LIMITS, Page
 from ui_tokens import RULES
+import ui_monkey
 
 HERE = Path(__file__).resolve().parent
 
@@ -27,13 +28,17 @@ def audit(snap, lim, ignore=()):
     return found
 
 
-def collect(root, urls, viewports, tabs=40):
-    cmd = ["node", str(HERE / "ui_collect.mjs"), json.dumps({"urls": urls, "viewports": viewports, "tabs": tabs})]
-    r = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=600)
+def node(root, opts, timeout=600, script="ui_collect.mjs"):
+    """Run a collector script with opts from the project root (its Playwright). Returns the parsed JSON."""
+    r = subprocess.run(["node", str(HERE / script), json.dumps(opts)], cwd=root, capture_output=True, text=True, timeout=timeout)
     if r.returncode:
         lines = [l.strip() for l in r.stderr.splitlines() if l.strip()]
         raise RuntimeError(next((l for l in lines if "rror" in l or "aldente ui:" in l), lines[-1] if lines else f"collector exited {r.returncode}"))
-    return json.loads(r.stdout)["snapshots"]
+    return json.loads(r.stdout)
+
+
+def collect(root, urls, viewports, tabs=40):
+    return node(root, {"urls": urls, "viewports": viewports, "tabs": tabs})["snapshots"]
 
 
 def serve(cmd, url, wait=90, cwd=None):
@@ -92,6 +97,8 @@ class Request:
     snapshot: list = field(default_factory=list)
     save: str = ""
     strict: bool = False
+    monkey: int = 0
+    seeds: list = field(default_factory=list)
 
 
 def _rendered(root, ui, urls, viewports):
@@ -109,6 +116,8 @@ def run(root, cfg, req=None):
     if not urls and not req.snapshot:
         print("aldente ui: no URL. Pass one, or set [ui] urls (and serve) in aldente.toml.")
         return 2
+    if req.monkey:
+        return ui_monkey.run(root, cfg, urls, req)
     try:
         snaps = [s for f in req.snapshot for s in json.loads(Path(f).read_text())["snapshots"]] if req.snapshot else _rendered(root, ui, urls, req.viewports)
     except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError, KeyError) as e:

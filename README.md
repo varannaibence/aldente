@@ -96,6 +96,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente route` | size the change, list stages and risk checks |
 | `aldente slop [--strict] [paths\|-]` | AI-sounding prose and invented proof in copy, docs and UI strings; blocking patterns exit 1 |
 | `aldente ui [urls] [--strict] [--save f] [--snapshot f]` | render in Chromium at 1440 and 390 px and audit UI and UX; needs Playwright in the project |
+| `aldente ui <local url> --monkey 40 [--seed n]` | seeded random clicks and nasty input; stops at the first uncaught error, console error, 5xx, sideways scroll or blank page, and prints the seed that replays it |
 | `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
 | `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
