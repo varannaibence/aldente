@@ -28,7 +28,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
 | `aldente-creative` | off-average ideas from a real random seed (`aldente seed`), fitted inside the design system |
 | `aldente-unslop-ui` | strip AI-template UI tells (eyebrows, decorative gradients, glass, emoji icons) via `aldente slop --ui` |
-| `aldente-unslop-text` | strip AI-sounding prose in English and Hungarian via `aldente slop --text` |
+| `aldente-unslop-text` | strip AI-sounding prose and invented proof in English and Hungarian via `aldente slop` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
 | `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings) and keeps or rolls back each small commit |

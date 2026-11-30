@@ -20,6 +20,7 @@ capisci decides what to say and owns the chat reply. aldente-unslop-text is the 
 - Z9 Write a button as a verb plus object ("Save invoice", "Számla mentése"). Write an error per U4: what failed and the next step. Never "Oops", "Hoppá", a bare "Something went wrong", or an exclamation mark in an error.
 - Z10 Write the commit subject in the imperative, 72 characters or fewer, naming the change ("Reject expired coupons at checkout"). Write the body and the PR body as why, then what was verified. Never "This PR introduces", never "enhance" or "improve" without the measured difference.
 - Z11 Every paragraph of marketing, docs or PR body holds at least one concrete detail from the repo or the ticket: a number with its unit, a named feature, a price, a path or a user step. Cut a paragraph that has none.
+- Z12 Never ship invented proof in copy or markup: a typed-in stat ("10x faster", "Trusted by 10,000+ teams"), a stock company or person (Acme, Jane Doe), placeholder copy (lorem ipsum, "Feature one") or one generic CTA twice. Z-fake-stat, Z-fake-social and Z-placeholder-copy block. Render a number from a record with a source (E6).
 
 ## Don't
 
