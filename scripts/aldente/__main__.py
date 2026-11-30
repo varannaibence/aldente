@@ -83,8 +83,7 @@ def _ci(a, root, cfg, base):
 
 
 def _slop(a, root, cfg, base):
-    kinds = [k for k, on in (("ui", a.ui), ("text", a.text)) if on] or ["ui", "text"]
-    return slop.run(root, cfg, kinds, a.paths, a.strict, base)
+    return slop.run(root, cfg, ["text"], a.paths, a.strict, base)
 
 
 def _afk(a, root, cfg, base):
@@ -121,7 +120,7 @@ COMMANDS = {
     "ci": ("guard, quality, then the project commands, fail-fast", _ci, BASE + PROOF + [("--only", {}), ("--fast", {"action": "store_true", "help": "guard, quality, lint and typecheck only"})]),
     "route": ("size the change and list stages and risk checks", lambda a, r, c, b: route(r, c, b), BASE),
     "quality": ("function length, nesting, params, branches, duplication; blocks only new or worse", lambda a, r, c, b: quality.run(r, c, b, a.all), BASE + [("--all", {"action": "store_true", "help": "report hotspots in every tracked file (advisory)"})]),
-    "slop": ("find AI-looking UI and text patterns", _slop, BASE + [("paths", {"nargs": "*", "help": "files or dirs; '-' reads stdin; none = changed lines"}), ("--ui", {"action": "store_true"}), ("--text", {"action": "store_true"}), ("--strict", {"action": "store_true", "help": "exit 1 on any finding"})]),
+    "slop": ("find AI-sounding prose and invented proof in copy, docs and UI strings", _slop, BASE + [("paths", {"nargs": "*", "help": "files or dirs; '-' reads stdin; none = changed lines"}), ("--strict", {"action": "store_true", "help": "exit 1 on any finding"})]),
     "ui": ("render pages in Chromium and audit UI and UX: contrast, targets, focus, clipping, tokens, template tells", lambda a, r, c, b: ui_audit.run(r, c, ui_audit.Request(a.urls, a.viewports or "", a.snapshot or [], a.save or "", a.strict)),
            [("urls", {"nargs": "*", "help": "pages to render; default [ui] urls"}), ("--viewports", {"help": "e.g. 1440x900,390x844"}), ("--snapshot", {"action": "append", "help": "audit a saved snapshot instead of rendering"}),
             ("--save", {"help": "write the rendered snapshot JSON here"}), ("--strict", {"action": "store_true", "help": "exit 1 on advisory findings too"})]),

@@ -187,7 +187,7 @@ def run_guard_cases():
 
 def run_slop_cases():
     n = 0
-    for kind in ("ui", "text"):
+    for kind in ("text",):
         f = PACK / "evals" / f"slop-{kind}.toml"
         patterns = slop.load(kind)
         ids = {p["id"] for p in patterns}

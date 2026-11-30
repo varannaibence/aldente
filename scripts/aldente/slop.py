@@ -8,11 +8,7 @@ import gitdiff
 from config import DEFAULTS, match
 
 DATA = Path(__file__).resolve().parents[2] / "data"
-STYLE_EXT = {"css", "scss", "sass", "less"}
-EXT = {
-    "ui": {"tsx", "jsx", "vue", "svelte", "html", "htm", "astro", "erb", "twig", "jinja", "j2"} | STYLE_EXT,
-    "text": {"md", "mdx", "txt", "rst", "adoc", "json", "yml", "yaml", "po", "strings", "xliff"},
-}
+EXT = {"text": {"md", "mdx", "txt", "rst", "adoc", "json", "yml", "yaml", "po", "strings", "xliff"}}
 CODE_TEXT_EXT = {"ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "rb", "kt", "swift", "dart", "vue", "svelte", "html", "astro"}
 STRING = re.compile(r"""(["'`])((?:\\.|(?!\1).){3,})\1""")
 JSX_TEXT = re.compile(r">([^<>{}]{3,})<")
@@ -28,7 +24,7 @@ def ext(path):
 def load(kind):
     out = []
     for p in json.loads((DATA / f"slop-{kind}.json").read_text())["patterns"]:
-        out.append({**p, "rx": re.compile(p["regex"], (re.I if kind == "text" else 0) | re.M)})
+        out.append({**p, "rx": re.compile(p["regex"], re.I | re.M)})
     return out
 
 
@@ -46,15 +42,10 @@ def prose(path, lines):
 
 
 def applies(p, kind, path, text):
-    e = ext(path)
     if p.get("paths") and not match(path, p["paths"]):
         return False
     if p.get("skip_tests") and (match(path, DEFAULTS["paths"]["tests"]) or ".stories." in path):
         return False
-    if kind == "ui":
-        where = p.get("where", "any")
-        if (where == "markup" and e in STYLE_EXT) or (where == "style" and e not in STYLE_EXT):
-            return False
     if p.get("lang") == "hu" and not (HU_PATH.search(path) or HU_ONLY.search(text) or len(HU_ANY.findall(text)) >= 3):
         return False
     return True

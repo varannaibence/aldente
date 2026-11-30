@@ -17,7 +17,7 @@ It picks with `random.SystemRandom`, never repeats a value used in the last `len
 - X4 Translate each seed value into the locked system's own vocabulary and show it as a table: seed value, then the token, scale, component or voice rule that carries it. A value the system cannot carry is listed as dropped with the reason. Never add a color, font, spacing value, component or tone the system does not define.
 - X5 Reroll at most one axis, once: `aldente seed <kind> --only <axis>` with the kept values passed as `--keep axis=value`. Only when the value contradicts a lock or the subject; name which in one line. Rerolling toward a value already preferred is choosing by taste (X3).
 - X6 Build 3 options that differ in kind: each has a different main move (structure, mechanism, reference domain, or who acts), named in one line. Two options that differ only in color, adjectives, word order or length count as one. At most one option is safe, and it is labeled.
-- X7 Never answer a cliche with its known opposite (dark for light, sparse for busy, playful for corporate). Run `aldente slop --ui --strict <paths>` on the implemented markup and pipe every option's copy through `aldente slop --text --strict -`; both exit 0.
+- X7 Never answer a cliche with its known opposite (dark for light, sparse for busy, playful for corporate). Run `aldente ui --strict <url>` on the implemented screen and pipe every option's copy through `aldente slop --strict -`; both exit 0.
 - X8 Implement the recommended option (A3) and give one sentence of reason that cites a project fact: a user, a constraint, a `file:line`, a number from the brief. List the other two in one line each. For user-visible copy add one `Decision needed (A5:copy)` line with it as the default (A6). Never ask which option the user prefers.
 - X9 Before showing, run `aldente seed --moves` and compare the recommended main move with the recorded ones. Same move as a recent one: switch to a different kind of move, or keep it with one sentence on why this case needs it. After showing, run `aldente seed --record "<kind>: <main move in plain words>"`, naming the move, never the project or the user's content.
 - X10 Every option passes three checks before it is shown: it names at least one project fact (a user, a constraint, a `file:line`); it is not the X1 default; it traces to at least 2 rows of the X4 table.
@@ -63,11 +63,11 @@ Locked constraints (design system, brand, user's words) win. Translate each valu
 | material carbon paper | dropped: no texture token exists |
 
 Other options: B, a Banner interrupts the map with the one dock that is about to empty. C (safe), map with a list sheet.
-Checks: `aldente slop --ui --strict src/screens/Home.tsx` exits 0. `aldente seed --moves` shows no match, then `aldente seed --record "visual: one code fills the screen, action under the thumb"`.
+Checks: `aldente ui --strict http://localhost:5173/home` exits 0. `aldente seed --moves` shows no match, then `aldente seed --record "visual: one code fills the screen, action under the thumb"`.
 
 ## Done when
 
 - Line 1 names the built option and its project-fact reason; the Default line, the Locked list with paths, the seed output and the translation table follow.
 - The other two options differ in main move and take one line each; no question asks the user to pick.
 - The work uses no token, font, component, screen or tone outside the locked system and the request.
-- `aldente slop --strict` exited 0 on the shown markup and copy, and `aldente seed --record` ran for the shown main move.
+- `aldente ui --strict` and `aldente slop --strict` exited 0 on the shown screen and copy, and `aldente seed --record` ran for the shown main move.

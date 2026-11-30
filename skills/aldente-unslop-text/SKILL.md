@@ -9,7 +9,7 @@ capisci decides what to say and owns the chat reply. aldente-unslop-text is the 
 
 ## Rules
 
-- Z1 Before prose ships (UI strings, locale files, docs, commit message, PR body, email), run `aldente slop --text --strict <paths>`, or pipe the text through `-`. Fix each finding, or keep it with a one-line reason in the reply; a quoted user sentence or a brand name is a valid reason. Only a human adds an `[allow]` entry `"<pattern id>:<path>"`.
+- Z1 Before prose ships (UI strings, locale files, docs, commit message, PR body, email), run `aldente slop --strict <paths>`, or pipe the text through `-`. Fix each finding, or keep it with a one-line reason in the reply; a quoted user sentence or a brand name is a valid reason. Only a human adds an `[allow]` entry `"<pattern id>:<path>"`.
 - Z2 Never add a fact while rewriting. A rewrite keeps the meaning or removes it. When a claim ("fast", "secure", "seamless", "garantáltan") has no number, name or source in the repo, the ticket or the user's words, delete the claim. If the sentence is empty without it, ask once with tag `A5:copy` (`A5:legal` for guarantees) per A6.
 - Z3 Replace an inflated word with the plain verb or the concrete effect, never a synonym (swapping in harness or capitalize on is still the same word). leverage, utilize: use. delve into: look at. elevate, unlock, empower: name what the user can now do. robust: name what it survives ("retries 3 times"). seamless, zökkenőmentes: name the step that disappeared. kulcsfontosságú: fontos, or cut it.
 - Z4 Cut openers, throat-clearing, recaps and closing offers from shipped prose ("In today's fast-paced world", "It's worth noting", "In summary", "Let me know if", "a mai rohanó világban", "fontos megjegyezni", "remélem, ez segít"). The sentence starts at its subject and stops at the last fact. This is H1 and H3 applied to files.
@@ -33,7 +33,7 @@ capisci decides what to say and owns the chat reply. aldente-unslop-text is the 
 
 ## Example
 
-`aldente slop --text --strict copy/landing.md src/i18n/hu.json`
+`aldente slop --strict copy/landing.md src/i18n/hu.json`
 
 ```text
 GATE slop/Z-fast-paced FAIL | WHAT stock opener: In today's fast-paced world | WHERE copy/landing.md:3 | FIX cut the sentence
@@ -50,6 +50,6 @@ A `min_count` pattern fires when one paragraph (split on blank lines) reaches th
 
 ## Done when
 
-- `aldente slop --text --strict` exits 0 on every changed prose file, or each kept finding has a one-line reason in the reply or a human-added `[allow]` entry.
+- `aldente slop --strict` exits 0 on every changed prose file, or each kept finding has a one-line reason in the reply or a human-added `[allow]` entry.
 - Every claim in the rewritten text traces to the repo, the ticket or the user's words.
 - Hungarian text uses one form of address per product and no em dash.
