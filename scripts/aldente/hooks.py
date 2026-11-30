@@ -5,6 +5,7 @@ from pathlib import Path
 
 import ci
 import gitdiff
+import skillgate
 import slop
 from config import match
 import patterns as P
@@ -59,40 +60,61 @@ def _test_target(arg, cfg):
     return match(arg, cfg["paths"]["tests"]) or bool(TEST_DIRS & set(parts)) or ("*" in arg and ("test" in arg or "spec" in arg))
 
 
+def _segment(seg, tok, cfg):
+    """Verdict for one shell segment: (decision, reason) or None."""
+    if _skips_hooks(tok):
+        return "deny", "[V9] --no-verify (or -n) skips the hooks. Fix what the hook reports, then commit normally."
+    if _force_main(tok):
+        return "deny", "[A4] Force-pushing the default branch is never done by an agent."
+    if RUNNER.search(seg) and SNAP_FLAG.search(seg) and not any(re.search(r"\.(spec|test)\.|_test\.|test_", t) for t in tok[1:]):
+        return "ask", "[V9] Updating every snapshot at once hides regressions. Update only the snapshot you inspected, by path."
+    head = tok[1] if tok[0] == "git" and len(tok) > 1 else tok[0]
+    deleting = head in ("rm", "unlink", "mv") or (tok[0] == "find" and "-delete" in tok)
+    if deleting and any(_test_target(a, cfg) for a in tok[1:] if not a.startswith("-") and a not in ("rm", "mv")):
+        return "ask", "[V9 G4] This removes or moves test files. Approve only if the behavior they cover is gone; the guard still needs Proof: dead-code <evidence>."
+    return None
+
+
+def _pre_bash(cmd, cfg):
+    if BYPASS_ENV.search(cmd):
+        return _out("deny", "[V9] Hooks and checks may not be bypassed. Fix what the hook reports, then commit normally.")
+    for seg in SEGMENTS.split(cmd):
+        tok = _tokens(seg)
+        verdict = _segment(seg, tok, cfg) if tok else None
+        if verdict:
+            return _out(*verdict)
+    pause = next((p for p in cfg["pause"]["always"] if p and p in cmd), None)
+    return _out("ask", f"[A4] '{pause}' is on this project's pause list.") if pause else 0
+
+
+def _new_doc(tool, path, rel, cfg):
+    name = rel.rsplit("/", 1)[-1]
+    allowed = match(rel, cfg["docs"]["allowed"]) or match(rel, cfg["paths"]["tests"]) or P.NON_DOC.search(name)
+    return tool == "Write" and rel.endswith(DOC_EXT) and not Path(path).exists() and not allowed
+
+
+def _pre_edit(event, tool, inp, root, cfg):
+    path = inp.get("file_path") or inp.get("notebook_path") or ""
+    try:
+        rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return 0
+    gated = skillgate.gate(event, root, cfg, rel)
+    if gated:
+        return _out(*gated)
+    if match(rel, cfg["paths"]["protected"]):
+        return _out("ask", f"[G10] {rel} is a protected path (a gate, CI or aldente.toml). Edit it only if the task needs it, and add Justification: to the reply.")
+    if _new_doc(tool, path, rel, cfg):
+        return _out("ask", f"[D1] {rel} would be a new doc file. Plans and summaries go in the reply, the why in the commit, setup in the existing README. Approve only if the user asked for this file.")
+    return 0
+
+
 def _pre_tool(event, root, cfg):
     tool, inp = event.get("tool_name", ""), event.get("tool_input", {}) or {}
     if tool == "Bash":
-        cmd = inp.get("command", "")
-        if BYPASS_ENV.search(cmd):
-            return _out("deny", "[V9] Hooks and checks may not be bypassed. Fix what the hook reports, then commit normally.")
-        for seg in SEGMENTS.split(cmd):
-            tok = _tokens(seg)
-            if not tok:
-                continue
-            if _skips_hooks(tok):
-                return _out("deny", "[V9] --no-verify (or -n) skips the hooks. Fix what the hook reports, then commit normally.")
-            if _force_main(tok):
-                return _out("deny", "[A4] Force-pushing the default branch is never done by an agent.")
-            if RUNNER.search(seg) and SNAP_FLAG.search(seg) and not any(re.search(r"\.(spec|test)\.|_test\.|test_", t) for t in tok[1:]):
-                return _out("ask", "[V9] Updating every snapshot at once hides regressions. Update only the snapshot you inspected, by path.")
-            head = tok[1] if tok[0] == "git" and len(tok) > 1 else tok[0]
-            deleting = head in ("rm", "unlink", "mv") or (tok[0] == "find" and "-delete" in tok)
-            if deleting and any(_test_target(a, cfg) for a in tok[1:] if not a.startswith("-") and a not in ("rm", "mv")):
-                return _out("ask", "[V9 G4] This removes or moves test files. Approve only if the behavior they cover is gone; the guard still needs Proof: dead-code <evidence>.")
-        for pat in cfg["pause"]["always"]:
-            if pat and pat in cmd:
-                return _out("ask", f"[A4] '{pat}' is on this project's pause list.")
-        return 0
+        return _pre_bash(inp.get("command", ""), cfg)
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
-        path = inp.get("file_path") or inp.get("notebook_path") or ""
-        try:
-            rel = Path(path).resolve().relative_to(Path(root).resolve()).as_posix()
-        except ValueError:
-            return 0
-        if match(rel, cfg["paths"]["protected"]):
-            return _out("ask", f"[G10] {rel} is a protected path (a gate, CI or aldente.toml). Edit it only if the task needs it, and add Justification: to the reply.")
-        if tool == "Write" and rel.endswith(DOC_EXT) and not Path(path).exists() and not P.NON_DOC.search(rel.rsplit("/", 1)[-1]) and not match(rel, cfg["docs"]["allowed"]) and not match(rel, cfg["paths"]["tests"]):
-            return _out("ask", f"[D1] {rel} would be a new doc file. Plans and summaries go in the reply, the why in the commit, setup in the existing README. Approve only if the user asked for this file.")
+        return _pre_edit(event, tool, inp, root, cfg)
     return 0
 
 
@@ -176,9 +198,19 @@ def stop(event, root, cfg):
     return 0
 
 
+def prompt(event, root, cfg, router_md):
+    try:
+        text = skillgate.prompt_context(event, root, cfg, router_md)
+    except Exception as e:
+        text = f"aldente prompt hook failed ({type(e).__name__}: {e}); load the aldente skill before editing."
+    if text:
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}))
+    return 0
+
+
 def session_start(skill_md):
     text = Path(skill_md).read_text()
     m = re.search(r"## Non-negotiables\n(.*?)\n## Startup\n(.*?)\n## ", text, re.S)
     if m:
-        print("aldente is active. Load the aldente skill before the first edit.\n" + m.group(1).strip() + "\n" + m.group(2).strip())
+        print("aldente is active. Edit and Write stay denied until the aldente skill is loaded with the Skill tool; load it before the first edit.\n" + m.group(1).strip() + "\n" + m.group(2).strip())
     return 0

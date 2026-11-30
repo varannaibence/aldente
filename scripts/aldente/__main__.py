@@ -106,7 +106,11 @@ def _hook(a, root, cfg, base):
         return 0
     top = gitdiff.git(Path(event.get("cwd") or root), "rev-parse", "--show-toplevel", check=False).strip()
     root = Path(top) if top else Path(event.get("cwd") or root)
-    return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, config.load(root, infer=False))
+    cfg = config.load(root, infer=False)
+    if a.event == "prompt":
+        inside = gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() == "true"
+        return hooks.prompt(event, root, cfg, PACK / "skills" / "aldente" / "SKILL.md") if inside else 0
+    return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, cfg)
 
 
 BASE = [("--base", {})]
@@ -121,7 +125,7 @@ COMMANDS = {
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
-    "hook": ("harness hooks (JSON on stdin)", _hook, [("event", {"choices": ["pre-tool", "stop", "session-start"]})]),
+    "hook": ("harness hooks (JSON on stdin)", _hook, [("event", {"choices": ["pre-tool", "stop", "session-start", "prompt"]})]),
     "init": ("write an inferred aldente.toml, or print hook settings", lambda a, r, c, b: init.print_hooks() if a.hooks else init.write(r), [("--hooks", {"action": "store_true"})]),
 }
 

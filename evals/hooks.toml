@@ -35,6 +35,89 @@ name = "writing source"
 write = "src/cart.ts"
 expect = "none"
 
+[[pre]]
+name = "skill gate: source edit before the router is loaded"
+write = "src/cart.py"
+skills = []
+expect = "deny"
+
+[[pre]]
+name = "skill gate: source edit after the router is loaded"
+write = "src/cart.py"
+skills = ["aldente"]
+expect = "none"
+
+[[pre]]
+name = "skill gate: UI file needs unslop-ui too"
+write = "src/Hero.tsx"
+skills = ["aldente"]
+expect = "deny"
+
+[[pre]]
+name = "skill gate: UI file with both skills"
+write = "src/Hero.tsx"
+skills = ["aldente", "aldente-unslop-ui"]
+expect = "none"
+
+[[pre]]
+name = "skill gate: test file needs verify"
+write = "src/cart.test.ts"
+skills = ["aldente", "aldente-unslop-ui"]
+expect = "deny"
+
+[[pre]]
+name = "skill gate: locale file needs unslop-text"
+write = "src/locales/hu.json"
+skills = ["aldente"]
+expect = "deny"
+
+[[pre]]
+name = "skill gate: slash command counts as loaded"
+write = "src/cart.py"
+skills = ["aldente"]
+via = "command"
+expect = "none"
+
+[[pre]]
+name = "skill gate: load inside a subagent counts"
+write = "src/cart.py"
+skills = ["aldente"]
+via = "subagent"
+expect = "none"
+
+[[pre]]
+name = "skill gate: naming the skill in text is not loading it"
+write = "src/cart.py"
+skills = ["aldente"]
+via = "mention"
+expect = "deny"
+
+[[pre]]
+name = "skill gate: ask mode leaves it to the human"
+write = "src/cart.py"
+skills = []
+gate = "ask"
+expect = "ask"
+
+[[pre]]
+name = "skill gate: off in aldente.toml"
+write = "src/cart.py"
+skills = []
+gate = "off"
+expect = "none"
+
+[[prompt]]
+name = "prompt before the router is loaded"
+skills = []
+has = ["denied in this repo until the aldente skill is loaded", "- aldente-verify:", "- capisci:"]
+lacks = ["- piano:"]
+
+[[prompt]]
+name = "prompt after some skills are loaded"
+skills = ["aldente", "capisci"]
+has = ["loaded this session: aldente, capisci", "- aldente-verify:"]
+lacks = ["- capisci:", "denied in this repo"]
+
 [[stop]]
 name = "english permission question"
 text = "I fixed the parser.\n\nShould I also update the other two callers?"

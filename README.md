@@ -46,8 +46,11 @@ The installer prints the hook block for `~/.claude/settings.json`. It never edit
 | Hook | What it does |
 |---|---|
 | SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
-| PreToolUse | denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
+| UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
+| PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
 | Stop | blocks a turn that ends with a permission question (any language) or a red guard, once per turn |
+
+Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
 Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
 

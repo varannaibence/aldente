@@ -8,6 +8,7 @@ from config import infer_commands
 HOOKS = {
     "hooks": {
         "SessionStart": [{"hooks": [{"type": "command", "command": "aldente hook session-start"}]}],
+        "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "aldente hook prompt"}]}],
         "PreToolUse": [{"matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit", "hooks": [{"type": "command", "command": "aldente hook pre-tool"}]}],
         "Stop": [{"hooks": [{"type": "command", "command": "aldente hook stop"}]}],
     }

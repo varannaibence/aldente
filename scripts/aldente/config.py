@@ -24,6 +24,7 @@ DEFAULTS = {
     "pause": {"always": []},
     "limits": {"file_lines": 400},
     "allow": {},
+    "skills": {"gate": "deny", "require": {}},
 }
 
 
