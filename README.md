@@ -33,6 +33,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
 | `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings), a QA agent tests web apps in the running app against a pre-agreed definition of done and hidden scenarios, and each small commit is kept or rolled back |
 | `aldente-quality` | function length, nesting, params, branches and duplication; blocks only what a change adds or worsens |
+| `aldente-loop` | `aldente loop "<feature>"`: a planner splits one feature into steps, each built, checked, QA'd and reviewed on its own `loop/<slug>` branch and worktree; several loops run side by side |
 
 ## Install
 
@@ -103,6 +104,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente afk run [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed |
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
+| `aldente loop "<feature>" [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
@@ -128,5 +130,6 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | J | aldente-nitpick | exhaustive audit |
 | Q | aldente-afk | unattended runs |
 | F | aldente-quality | the code quality ratchet |
+| LP | aldente-loop | feature loops |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |

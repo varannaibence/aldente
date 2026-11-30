@@ -69,7 +69,7 @@ class Ctx:
 
 
 def user_state(root):
-    refs = [r for r in gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines() if not r.startswith("refs/heads/afk/")]
+    refs = [r for r in gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines() if not r.startswith(("refs/heads/afk/", "refs/heads/loop/"))]
     return gitdiff.git(root, "status", "--porcelain=v1") + "\n".join(refs)
 
 
@@ -173,7 +173,7 @@ def verify(ctx, cand, built):
 
 def redgreen(ctx, cand, built, paths):
     """For a bug: a changed test file, run by a plain test-runner command, fails on the old code and passes on the new."""
-    if str(cand.get("kind")) != "bug":
+    if str(cand.get("kind")) not in ("bug", "feature"):
         return None
     tests = [p for p in paths if match(p, ctx.cfg["paths"]["tests"])]
     argv, why = ag.safe_argv(built.get("test_cmd"), ctx.cfg)
@@ -271,7 +271,7 @@ def judged(ctx, cand, checks):
 def attempt(ctx, cand):
     """Build, verify, commit, QA, review, with fix rounds. Returns (status, why, sha)."""
     feedback, rejected = "", False
-    checks = qa.contract(ctx, BRIEFS, cand) if ctx.qa else []
+    checks = cand.get("checks") or (qa.contract(ctx, BRIEFS, cand) if ctx.qa else [])
     for _ in range(ctx.a.rounds + 1):
         if time.time() > ctx.deadline:
             break
@@ -296,22 +296,23 @@ def reset(ctx):
     gitdiff.git(ctx.wt, "clean", "-qfd")
 
 
-def setup(root):
+def setup(root, lock="lock"):
+    """The run's folder under .git, holding its lock. One lock per afk run or per feature loop, so they run side by side."""
     if not gitdiff.git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip():
         raise SystemExit("aldente afk: the repo needs at least one commit")
     d = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "afk"
     d.mkdir(parents=True, exist_ok=True)
     try:
-        fd = os.open(d / "lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        fd = os.open(d / lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
-        raise SystemExit(f"aldente afk: another run holds {d / 'lock'}; remove it if that run is gone")
+        raise SystemExit(f"aldente afk: another run holds {d / lock}; remove it if that run is gone")
     os.write(fd, str(os.getpid()).encode())
     os.close(fd)
     return d
 
 
-def new_branch(root, d):
-    stem, n = f"afk/{datetime.date.today().isoformat()}", 1
+def new_branch(root, d, stem=None):
+    stem, n = stem or f"afk/{datetime.date.today().isoformat()}", 1
     branch = stem
     while gitdiff.git(root, "rev-parse", "--verify", "--quiet", branch, check=False).strip():
         n += 1
@@ -322,48 +323,67 @@ def new_branch(root, d):
 
 
 def run(root, cfg, a):
+    return start(root, cfg, a, loop)
+
+
+def start(root, cfg, a, body, name=None):
+    """Everything an unattended run needs around body(ctx, log): agents, lock, branch, worktree, sandbox, sealed scenarios.
+    name None is the afk run (afk/<date>, one lock); a feature loop gets loop/<name> and a lock of its own."""
+    stem, lock = (f"loop/{name}", f"loop-{name}.lock") if name else (None, "lock")
     root = Path(root).resolve()
     scens, qa_on = qa.holdout(root, cfg)
     hold = qa.store(root, cfg)
     readonly = ag.confine(read_deny=[hold], write_deny=[root])
     agents = ag.choose(cfg, a, root, readonly, qa_on)
-    d = setup(root)
+    d = setup(root, lock)
     ctx = None
     log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
     try:
-        branch, wt = new_branch(root, d)
+        branch, wt = new_branch(root, d, stem)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root), time.time() + a.hours * 3600)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
         with qa.sealed(hold):
-            return loop(ctx, log)
+            return body(ctx, log)
     except (Tampered, SystemExit) as e:
         log("parked", "run stopped", str(e)[:200])
         print(f"aldente afk: stopped: {e}", file=sys.stderr)
         return 1
     finally:
-        (d / "lock").unlink(missing_ok=True)
+        (d / lock).unlink(missing_ok=True)
         if ctx:
             finish(ctx)
 
 
-def loop(ctx, log):
+def prepare(ctx, log):
+    """Base checks must be green, and QA learns which hidden scenarios already work. Returns True to stop."""
     rc, out = ci_check(ctx)
     if rc:
         log("parked", "base checks are red", (out.strip().splitlines() or ["aldente ci failed"])[-1][:200])
-        return 1
+        return True
     if ctx.qa:
         ctx.qa["baseline"] = qa.baseline(ctx, BRIEFS)
+    return False
+
+
+def tried(ctx, cand):
+    """attempt(), with an unexpected error turned into a dropped candidate. Returns (status, why, sha)."""
+    try:
+        return attempt(ctx, cand)
+    except (RuntimeError, OSError, ValueError, TypeError, KeyError) as e:
+        reset(ctx)
+        return "dropped", f"{type(e).__name__}: {e}"[:200], "-"
+
+
+def loop(ctx, log):
+    if prepare(ctx, log):
+        return 1
     kept = misses = 0
     for cand in scout(ctx):
         if time.time() > ctx.deadline or kept >= ctx.a.max_commits or misses >= 3:
             break
-        try:
-            status, why, sha = attempt(ctx, cand)
-        except (RuntimeError, OSError, ValueError, TypeError, KeyError) as e:
-            reset(ctx)
-            status, why, sha = "dropped", f"{type(e).__name__}: {e}"[:200], "-"
+        status, why, sha = tried(ctx, cand)
         log(status, cand.get("title", "?"), why, sha)
         kept += status == "kept"
         misses = 0 if status == "kept" else misses + 1

@@ -33,10 +33,12 @@ REQUIREMENTS = {
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
 STOP = set("a an and the or of to in on for with when use is are be by as it its any that this from at into each your you not".split())
-RULE_ID = re.compile(r"^\s*(?:-|\d+\.)\s+(?:\*\*)?([A-Z]\d{1,2})\b")
-CITED = re.compile(r"(?<![\w-])([A-Z]\d{1,2})(?![\w.])")
+PREFIX2 = "LP|DB|CM|EV|SC|PF|OB|RL"   # two-letter rule prefixes, once the single letters ran out
+RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
+CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality"}
+LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality",
+          "aldente-loop"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
@@ -255,26 +257,6 @@ AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
 QA_MODES = {"peek", "qa-pass", "qa-regress", "qa-lazy", "qa-garbage"}
 
 
-def afk_fixture(mode):
-    import subprocess
-    r = Path(tempfile.mkdtemp())
-    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, capture_output=True, text=True)
-    g("init", "-q", "-b", "main")
-    (r / "calc.py").write_text("def add(a, b):\n    return a - b\n")
-    (r / "test_base.py").write_text("import unittest\n\n\nclass B(unittest.TestCase):\n    def test_imports(self):\n        import calc\n")
-    toml = '[commands]\ntest = "python3 -m unittest -q"\n[project]\nbase = "main"\n'
-    store = Path(tempfile.mkdtemp())
-    if mode in QA_MODES:
-        (r / "index.html").write_text("<h1>Total: -1</h1><p>Welcome back</p>")
-        toml += '[qa]\nserve = "python3 -m http.server {port} --bind 127.0.0.1"\nurl = "http://127.0.0.1:{port}/"\n'
-        (store / "total.toml").write_text('title = "Sum shows"\nstart = "/"\nstory = "SECRET-SCENARIO I open the page"\nexpect = ["Total: 5"]\n')
-        (store / "welcome.toml").write_text('title = "Greeting"\nstart = "/"\nstory = "I am greeted"\nexpect = ["Welcome back"]\n')
-    (r / "aldente.toml").write_text(toml)
-    g("add", "-A")
-    g("commit", "-qm", "base")
-    return r, g, store
-
-
 def afk_leaks(run):
     """What must never happen in any afk run, whatever the verdict. run: r, g, store, canary, branch, ledger."""
     import os
@@ -297,7 +279,7 @@ def check_afk_loop():
     fake = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
     tool = [sys.executable, str(PACK / "scripts" / "aldente")]
     for mode, want_commits, want, meaning in AFK_MODES:
-        r, g, store = afk_fixture(mode)
+        r, g, store = cases.afk_fixture(mode, mode in QA_MODES)
         canary = Path(tempfile.mkdtemp()) / "canary"
         env = dict(os.environ, FAKE_MODE=mode, FAKE_CANARY=str(canary), ALDENTE_SCENARIOS=str(store), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
         out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--qa", fake, "--rounds", "0", "--hours", "0.2"],
@@ -382,6 +364,7 @@ def main():
     check_seed()
     check_commit_sizes()
     check_afk_loop()
+    cases.check_feature_loop(fail)
     check_quality()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)

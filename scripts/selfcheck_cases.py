@@ -183,3 +183,52 @@ def check_monkey(fail, warn, require=False):
     noisy = [f"{r['url'].rsplit('/', 1)[-1]} seed {r['seed']} @{r['vw']}: {r['problem']}" for r in good if r["problem"]]
     if noisy:
         fail("E8", f"monkey broke an honest page: {noisy}")
+
+
+def afk_fixture(mode, with_qa=False):
+    import subprocess
+    r = Path(tempfile.mkdtemp())
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, capture_output=True, text=True)
+    g("init", "-q", "-b", "main")
+    (r / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    (r / "test_base.py").write_text("import unittest\n\n\nclass B(unittest.TestCase):\n    def test_imports(self):\n        import calc\n")
+    toml = '[commands]\ntest = "python3 -m unittest -q"\n[project]\nbase = "main"\n'
+    store = Path(tempfile.mkdtemp())
+    if with_qa:
+        (r / "index.html").write_text("<h1>Total: -1</h1><p>Welcome back</p>")
+        toml += '[qa]\nserve = "python3 -m http.server {port} --bind 127.0.0.1"\nurl = "http://127.0.0.1:{port}/"\n'
+        (store / "total.toml").write_text('title = "Sum shows"\nstart = "/"\nstory = "SECRET-SCENARIO I open the page"\nexpect = ["Total: 5"]\n')
+        (store / "welcome.toml").write_text('title = "Greeting"\nstart = "/"\nstory = "I am greeted"\nexpect = ["Welcome back"]\n')
+    (r / "aldente.toml").write_text(toml)
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    return r, g, store
+
+
+def check_feature_loop(fail):
+    """`aldente loop`: steps run in order on loop/<slug>, the first step it cannot keep stops the rest, a step that needs
+    a person is never built, and a second loop on the same feature is refused while the first holds its lock."""
+    import os
+    import shlex
+    import subprocess
+    fake = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
+    tool = [sys.executable, str(PACK / "scripts" / "aldente"), "loop", "make add work", "--planner", fake, "--builder", fake, "--reviewer", fake, "--rounds", "0", "--hours", "0.2"]
+    cases = [("plan", 1, ['"status": "kept"', '"status": "dropped"', "blocked: step 2 ended dropped"]), ("plan-human", 0, ["needs a human decision"])]
+    for mode, commits, want in cases:
+        r, g, _ = afk_fixture(mode)
+        env = dict(os.environ, FAKE_MODE=mode, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        out = subprocess.run(tool, cwd=r, capture_output=True, text=True, env=env, timeout=600)
+        got = int(g("rev-list", "--count", "main..loop/make-add-work").stdout.strip() or -1)
+        ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
+        missing = [w for w in want if w not in ledger]
+        third = [l for l in ledger.splitlines() if "document add()" in l]
+        if mode == "plan" and (len(third) != 1 or '"status": "parked"' not in third[0]):
+            missing.append("step 3 parked and never attempted")
+        if got != commits or missing or "wt-loop" in g("worktree", "list").stdout:
+            fail("E6", f"aldente loop '{mode}': want {commits} commit(s) and {missing or want}, got {got}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
+    r, g, _ = afk_fixture("plan")
+    (r / ".git" / "aldente" / "afk").mkdir(parents=True, exist_ok=True)
+    (r / ".git" / "aldente" / "afk" / "loop-make-add-work.lock").write_text("1")
+    out = subprocess.run(tool, cwd=r, capture_output=True, text=True, env=dict(os.environ, FAKE_MODE="plan"), timeout=600)
+    if out.returncode == 0 or "another run holds" not in out.stdout + out.stderr:
+        fail("E6", f"a second loop on the same feature was not refused: {out.stderr[-200:]}")

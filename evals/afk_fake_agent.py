@@ -77,6 +77,14 @@ def qa():
            "scores": {"functionality": 8, "ux": 8, "visual": 8}, "bugs": []})
 
 
+PLANS = {
+    "plan": [{"title": "add() adds", "kind": "bug", "why": "calc.py:2 subtracts", "acceptance": ["add(2, 3) returns 5"], "size": 6},
+             {"title": "add() handles floats", "kind": "feature", "why": "same function", "acceptance": ["add(0.5, 0.5) returns 1.0"], "size": 6},
+             {"title": "document add()", "kind": "refactor", "why": "readers", "acceptance": ["the docstring says it adds"], "size": 2}],
+    "plan-human": [{"title": "rename the product", "kind": "feature", "why": "branding", "acceptance": ["the header says Flowly"], "needs_human": True}],
+}
+
+
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
@@ -88,6 +96,8 @@ elif "ROLE: BUILDER" in brief:
     build()
 elif "ROLE: REVIEWER" in brief:
     review()
+elif "ROLE: PLANNER" in brief:
+    reply({"steps": PLANS.get(mode, PLANS["plan"])})
 elif "ROLE: CONTRACT" in brief:
     reply({"criteria": [{"id": "c1", "check": "Open /: the heading says Total: 5"}]})
 elif "ROLE: QA" in brief:

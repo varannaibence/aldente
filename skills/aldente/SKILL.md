@@ -36,6 +36,7 @@ description: Core working rules for any coding task in any language. Decide and 
 | the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
 | the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
 | writing or refactoring functions, or a quality gate in aldente ci | aldente-quality |
+| the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
 
 ## Size routing
 
