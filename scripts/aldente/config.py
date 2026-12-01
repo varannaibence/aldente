@@ -16,7 +16,7 @@ DEFAULTS = {
             "aldente.toml", ".github/workflows/*", ".gitlab-ci.yml", ".husky/*", ".githooks/*",
             "CODEOWNERS", ".github/CODEOWNERS", "e2e/baselines/*", "*__screenshots__/*", "*-snapshots/*", "*__snapshots__/*",
             "jest.config.*", "vitest.config.*", "playwright.config.*", "pytest.ini",
-            "conftest.py", "*/conftest.py", ".coveragerc", "stryker.conf.*", ".verify/*",
+            "conftest.py", "*/conftest.py", ".coveragerc", "stryker.conf.*", ".verify/*", ".aldente/perf.json", ".aldente/evals/*",
         ],
         "ignore": [],
     },

@@ -25,7 +25,10 @@ import gitdiff
 import feature_loop
 import debug_bisect
 import hooks
+import llm_evals
+import perf
 import release
+import security
 import lessons
 import init
 
@@ -170,6 +173,12 @@ COMMANDS = {
                [("cmd", {"help": "a command that fails now, e.g. the failing test"}), ("--good", {"help": "a commit where it passed; default: walk back"}),
                 ("--bad", {"default": "HEAD"}), ("--with", {"dest": "with_", "action": "append", "help": "file to carry into every commit (a new test)"})]),
     "changelog": ("commits since the last tag, grouped, with the next semver version", lambda a, r, c, b: release.run(r, a.since), [("--since", {})]),
+    "eval": ("an LLM feature's golden cases: deterministic checks, a calibrated judge, no regressions", lambda a, r, c, b: llm_evals.run(r, c, a.suite, a.record),
+             [("suite", {"help": "a .jsonl file of cases"}), ("--record", {"action": "store_true", "help": "save which cases pass as the baseline (human)"})]),
+    "security": ("gitleaks, osv-scanner and semgrep on what is new since the base", lambda a, r, c, b: security.run(r, c, b, a.require),
+                 BASE + [("--require", {"action": "store_true", "help": "a missing scanner fails instead of skipping"})]),
+    "perf": ("each [perf.<name>] metric against its budget and the recorded baseline", lambda a, r, c, b: perf.run(r, c, a.record),
+             [("--record", {"action": "store_true", "help": "write the current values as the baseline (human)"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
     "qa": ("hidden user scenarios and a QA agent that tests the running app like a person", _qa,

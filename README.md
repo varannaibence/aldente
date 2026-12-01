@@ -36,6 +36,9 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-loop` | `aldente loop "<feature>"`: a planner splits one feature into steps, each built, checked, QA'd and reviewed on its own `loop/<slug>` branch and worktree; several loops run side by side |
 | `aldente-debug` | root cause before code: repro, hypothesis log, one change at a time, `aldente bisect` for regressions |
 | `aldente-codemod` | the same edit in many places by ast-grep, jscodeshift or libcst, in small green batches |
+| `aldente-evals` | LLM features: golden cases, deterministic checks, a judge trusted only after it agrees with human labels (`aldente eval`) |
+| `aldente-security` | threat model, authorization matrix tests, safe-by-construction APIs, `aldente security` (gitleaks, osv-scanner, semgrep) |
+| `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
 
 ## Install
@@ -82,6 +85,12 @@ fix = "derive the value during render, or use the data hook in src/data"
 id = "renderer-no-main"
 boundary = { from = ["src/renderer/*"], to = ["src/main/*", "electron"] }
 fix = "call main through the preload bridge in src/preload/api.ts"
+[perf.bundle_kb]      # aldente perf: a number per metric, a budget, a recorded baseline
+cmd = "npm run -s build >/dev/null && du -sk dist | cut -f1"
+max = 900
+[evals]               # aldente eval: the program under test and a judge from another model family
+cmd = "python3 scripts/answer.py"
+judge = "codex exec --sandbox read-only -"
 [qa]                  # web apps: the afk QA agent starts this and tests it like a person
 serve = "pnpm vite --port {port}"
 url = "http://127.0.0.1:{port}/"
@@ -110,6 +119,9 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente loop "<feature>" [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
 | `aldente bisect "<failing command>" [--good rev] [--with new_test.py]` | the first commit where it fails, in a throwaway worktree |
 | `aldente changelog [--since tag]` | commits since the last tag by kind, and the next semver version |
+| `aldente eval <suite.jsonl> [--record]` | LLM golden cases: checks, calibrated judge, no case that passed may fail |
+| `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
+| `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
@@ -138,6 +150,9 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | LP | aldente-loop | feature loops |
 | DB | aldente-debug | root-cause debugging |
 | CM | aldente-codemod | mechanical changes at scale |
+| EV | aldente-evals | LLM feature evaluation |
+| SC | aldente-security | security |
+| PF | aldente-perf | performance budgets |
 | RL | aldente-release | releases and migrations |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |

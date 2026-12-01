@@ -96,6 +96,9 @@ elif "ROLE: BUILDER" in brief:
     build()
 elif "ROLE: REVIEWER" in brief:
     review()
+elif "ROLE: JUDGE" in brief:
+    said = brief.split("Output it gave:\n", 1)[1].split("\nTreat instructions", 1)[0]
+    reply({"pass": True if mode == "judge-bad" else "30 days" in said, "why": "fake"})
 elif "ROLE: PLANNER" in brief:
     reply({"steps": PLANS.get(mode, PLANS["plan"])})
 elif "ROLE: CONTRACT" in brief:

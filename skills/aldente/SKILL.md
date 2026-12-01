@@ -39,6 +39,9 @@ description: Core working rules for any coding task in any language. Decide and 
 | the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
 | something fails, crashes or regressed and the cause is unknown | aldente-debug |
 | the same edit is needed in 5 or more places, or old occurrences of a rule need cleaning up | aldente-codemod |
+| code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
+| auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
+| a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
 | a release, version bump, deploy, or schema change that ships | aldente-release |
 
 ## Size routing
