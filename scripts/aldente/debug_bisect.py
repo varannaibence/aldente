@@ -1,6 +1,5 @@
 """`aldente bisect "<command>"`: the first commit where a command fails, found in a throwaway worktree so the person's
 checkout is never touched. Files given with --with (a new failing test) are copied into every commit it tries."""
-import re
 import shlex
 import shutil
 import subprocess
@@ -56,9 +55,12 @@ def bisect(root, box, step, bad, good):
         return None, f"the command also fails at --good {good[:10]}"
     gitdiff.git(box, "bisect", "start", bad, good)
     r = subprocess.run(["git", "bisect", "run", step], cwd=box, capture_output=True, text=True, timeout=7200)
+    # The wording of git's final line changes between versions; the bisect ref does not.
+    first = gitdiff.git(box, "rev-parse", "--verify", "--quiet", "refs/bisect/bad", check=False).strip()
     gitdiff.git(box, "bisect", "reset", check=False)
-    m = re.search(r"^([0-9a-f]{40}) is the first bad commit", r.stdout, re.M)
-    return (m.group(1), "") if m else (None, "git bisect did not converge: " + (r.stdout.strip().splitlines() or ["no output"])[-1])
+    if r.returncode or not first:
+        return None, "git bisect did not converge: " + (r.stdout.strip().splitlines() or ["no output"])[-1]
+    return first, ""
 
 
 def run(root, cmd, good=None, bad="HEAD", carried=()):
