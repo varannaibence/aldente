@@ -13,6 +13,7 @@ PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import debug_bisect
 import llm_evals
+import onboard
 import perf
 import release
 import security
@@ -118,6 +119,17 @@ def check_eval(fail):
         fail("E10", f"aldente eval: want 10/10 agreement and promise failing with a good judge, judge FAIL at 5/10 with a bad one; got {good!r} {bad!r}")
 
 
+def check_onboard(fail):
+    files = {"package.json": json.dumps({"dependencies": {"react": "1"}, "scripts": {"test": "vitest run"}}),
+             "src/ui/a.ts": 'import { x } from "../core/x";\n', "src/ui/b.ts": "export const b = 1;\n",
+             "src/core/x.ts": "export const x = 1;\n", "src/core/y.ts": 'import { x } from "./x";\n', "app/invoices/page.tsx": "export default () => null;\n",
+             "src/api/a.ts": 'import { x } from "../core/x";\n', "src/api/b.ts": "export const b = 2;\n", "src/core/z.ts": 'import { b } from "../api/b";\n'}
+    r, _ = repo([("start", files)])
+    _, out = captured(onboard.run, r)
+    if 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }' not in out or "web app: yes" not in out or "/invoices" not in out or 'from = ["src/ui/*"]' in out or "src/api" in out:
+        fail("E10", f"aldente onboard: want the core-not-ui boundary only (api and core import each other), web app yes and /invoices; got {out!r}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard):
         check(fail)

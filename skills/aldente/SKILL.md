@@ -42,6 +42,7 @@ description: Core working rules for any coding task in any language. Decide and 
 | code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
 | auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
 | a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
+| aldente is new to this repo, or there is no aldente.toml | aldente-onboard |
 | a release, version bump, deploy, or schema change that ships | aldente-release |
 
 ## Size routing
@@ -73,6 +74,23 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 - **B bug:** reproduce with a failing test, trace back to the first wrong decision, grep for the same fault elsewhere, fix the shared path (S5), `aldente ci`, state the cause in one line.
 - **R rewrite:** state the P2 proof, pin current behavior at the seam with tests, replace behind the seam, migrate every caller, delete the old path, `aldente ci`, `Proof:` line.
 - **Q question:** answer per capisci. Change nothing.
+
+## Guide
+
+When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command. Skills combine by stage: each row loads its skills in this order.
+
+| Goal | Combo |
+|---|---|
+| a feature, together | F playbook: aldente-design, aldente-product, build, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
+| a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
+| several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
+| a bug | aldente-debug (`aldente bisect`), then the B playbook |
+| a mistake that keeps coming back | `aldente lesson add`, a `[[rule]]`, then aldente-codemod for the old occurrences |
+| overnight | aldente-onboard once, `aldente qa new` and `aldente qa run`, then `aldente afk run` (aldente-afk) |
+| before a release | aldente-security, aldente-perf, aldente-evals when it calls a model, then aldente-release |
+| understand the code | aldente-map, then capisci |
+
+Isolation: an afk run and every loop each get their own branch, worktree and lock, so they run side by side. The loop is code; agents only do one step each (LP3).
 
 ## Tie-breaks
 
