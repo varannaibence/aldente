@@ -18,7 +18,7 @@ import selfcheck_cases as cases
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
-    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
+    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
     "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
@@ -38,7 +38,7 @@ RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}}
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
 LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality",
-          "aldente-loop"}
+          "aldente-loop", "aldente-debug", "aldente-codemod", "aldente-release"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
@@ -365,6 +365,8 @@ def main():
     check_commit_sizes()
     check_afk_loop()
     cases.check_feature_loop(fail)
+    import selfcheck_tools
+    selfcheck_tools.check_all(fail)
     check_quality()
     if "--installed" in sys.argv:
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)

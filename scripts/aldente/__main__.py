@@ -23,7 +23,9 @@ import ui_audit
 import config
 import gitdiff
 import feature_loop
+import debug_bisect
 import hooks
+import release
 import lessons
 import init
 
@@ -164,6 +166,10 @@ COMMANDS = {
     "seed": ("roll random creative axes that avoid recent picks", lambda a, r, c, b: seed.main(a.kind, a.keep, a.only, a.no_log, a.moves, a.record), [("kind", {"nargs": "?", "default": "idea"}), ("--keep", {"action": "append", "help": "axis=value to hold fixed"}), ("--only", {"help": "reroll just this axis"}), ("--no-log", {"action": "store_true"}), ("--moves", {"action": "store_true"}), ("--record", {"help": "record the main move of an answer you showed"})]),
     "afk": ("unattended improvement run", _afk, BASE + afk_loop.ARGS + [("action", {"choices": ["run", "scout", "log", "report"]}), ("fields", {"nargs": "*", "help": "log: status=... what=... why=... sha=...; report: [date]"})]),
     "loop": ("build one feature on its own: planner, then build, check, QA and review per step on loop/<slug>", lambda a, r, c, b: feature_loop.run(r, c, a), feature_loop.ARGS),
+    "bisect": ("the first commit where a command fails, in a throwaway worktree", lambda a, r, c, b: debug_bisect.run(r, a.cmd, a.good, a.bad, a.with_ or []),
+               [("cmd", {"help": "a command that fails now, e.g. the failing test"}), ("--good", {"help": "a commit where it passed; default: walk back"}),
+                ("--bad", {"default": "HEAD"}), ("--with", {"dest": "with_", "action": "append", "help": "file to carry into every commit (a new test)"})]),
+    "changelog": ("commits since the last tag, grouped, with the next semver version", lambda a, r, c, b: release.run(r, a.since), [("--since", {})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
     "qa": ("hidden user scenarios and a QA agent that tests the running app like a person", _qa,

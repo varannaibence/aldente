@@ -37,6 +37,9 @@ description: Core working rules for any coding task in any language. Decide and 
 | the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
 | writing or refactoring functions, or a quality gate in aldente ci | aldente-quality |
 | the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
+| something fails, crashes or regressed and the cause is unknown | aldente-debug |
+| the same edit is needed in 5 or more places, or old occurrences of a rule need cleaning up | aldente-codemod |
+| a release, version bump, deploy, or schema change that ships | aldente-release |
 
 ## Size routing
 
