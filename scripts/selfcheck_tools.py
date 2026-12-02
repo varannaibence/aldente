@@ -161,22 +161,34 @@ def check_lessons_closed(fail):
 
 
 def check_agent_commands(fail):
-    """A project test command does not widen into every tool that shares its first words, and a test_cmd
-    has to name the changed test rather than merely contain its stem inside the runner."""
+    """A project test command does not widen into every tool that shares its first words, and a test_cmd has to
+    run the changed test itself: not a same-named file elsewhere, a filter value, or a folder that drops it."""
     import afk_agents as ag
-    py = {"commands": {"test": "python3 -m pytest -q"}}
-    npm = {"commands": {"test": "pnpm run test"}}
-    unit = {"commands": {"test": "python3 -m unittest -q"}}
-    ok = ag.safe_argv("python3 -m pytest tests/test_cart.py", py)[0]
-    bad = ag.safe_argv("python3 -m http.server", py)[0]
-    bad2 = ag.safe_argv("pnpm run deploy", npm)[0]
-    ok2 = ag.safe_argv("pnpm run test src/a.test.ts", npm)[0]
-    ok3 = ag.safe_argv("python3 -m unittest -q test_add", unit)[0]
-    names = ag.runs_test(["python3", "-m", "unittest", "-q", "test_add"], ["test_add.py"])
-    nodeid = ag.runs_test(["python3", "-m", "unittest", "tests.test_add"], ["tests/test_add.py"])
-    decoy = ag.runs_test(["python3", "-m", "pytest", "other.py"], ["test.py"])
-    if not ok or bad or bad2 or not ok2 or not ok3 or not names or not nodeid or decoy:
-        fail("E10", f"agent commands: pytest/unittest/pnpm-run-test should be allowed and http.server, pnpm run deploy and a pytest command that does not name test.py should not; got ok={ok} bad={bad} bad2={bad2} ok2={ok2} ok3={ok3} names={names} nodeid={nodeid} decoy={decoy}")
+    py, npm = {"commands": {"test": "python3 -m pytest -q"}}, {"commands": {"test": "pnpm run test"}}
+    unit, uv = {"commands": {"test": "python3 -m unittest -q"}}, {"commands": {"test": "uv run pytest -q"}}
+    allowed = lambda cmd, cfg: ag.safe_argv(cmd, cfg)[0] is not None
+    cases = {
+        "pytest file": (allowed("python3 -m pytest tests/test_cart.py", py), True),
+        "http.server": (allowed("python3 -m http.server", py), False),
+        "pnpm run deploy": (allowed("pnpm run deploy", npm), False),
+        "pnpm run test file": (allowed("pnpm run test src/a.test.ts", npm), True),
+        "unittest module": (allowed("python3 -m unittest -q test_add", unit), True),
+        "uv run pytest without -q": (allowed("uv run pytest tests/test_cart.py", uv), True),
+        "uv run python": (allowed("uv run python evil.py", uv), False),
+        "bare module id": (ag.runs_test(["python3", "-m", "unittest", "-q", "test_add"], ["test_add.py"]), True),
+        "dotted module id": (ag.runs_test(["python3", "-m", "unittest", "tests.test_add"], ["tests/test_add.py"]), True),
+        "pytest node id": (ag.runs_test(["pytest", "./tests/test_add.py::test_x"], ["tests/test_add.py"]), True),
+        "go package folder": (ag.runs_test(["go", "test", "./pkg/..."], ["pkg/cart_test.go"]), True),
+        "runner name only": (ag.runs_test(["python3", "-m", "pytest", "other.py"], ["test.py"]), False),
+        "same name, other folder": (ag.runs_test(["pytest", "tests/integration/test_api.py"], ["tests/unit/test_api.py"]), False),
+        "-k value": (ag.runs_test(["pytest", "-k", "test_add", "other.py"], ["test_add.py"]), False),
+        "--ignore=": (ag.runs_test(["pytest", "--ignore=tests/test_add.py", "tests"], ["tests/test_add.py"]), False),
+        "--deselect": (ag.runs_test(["pytest", "--deselect", "tests/test_add.py::test_x", "tests"], ["tests/test_add.py"]), False),
+        "--ignore-glob": (ag.runs_test(["pytest", "--ignore-glob=tests/test_*.py", "tests"], ["tests/test_add.py"]), False),
+    }
+    wrong = [f"{k}: got {got}" for k, (got, want) in cases.items() if bool(got) != want]
+    if wrong:
+        fail("E10", f"agent commands: {wrong}")
 
 
 def check_own_branch(fail):

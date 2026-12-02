@@ -2,8 +2,10 @@
 Agents run as fresh process groups that die whole on timeout. A command an agent hands back (test_cmd, repro_cmd)
 is never run through a shell: it must be a known test runner, and on macOS it runs in a sandbox with no network
 that can write only inside its box."""
+import fnmatch
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -15,6 +17,8 @@ from pathlib import Path
 
 JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
 META = re.compile(r"[;|&$`<>()\n\\]")
+FILTER_FLAGS = {"-k", "-m", "-p", "-t", "-run", "--testNamePattern"}
+DROP_FLAGS = {"--ignore", "--ignore-glob", "--deselect", "--exclude"}
 RUNNERS = [
     ["python3", "-m", "unittest"], ["python3", "-m", "pytest"], ["python", "-m", "unittest"], ["python", "-m", "pytest"], ["pytest"],
     ["npx", "vitest"], ["npx", "jest"], ["npx", "playwright", "test"], ["pnpm", "vitest"], ["pnpm", "jest"], ["yarn", "vitest"], ["yarn", "jest"],
@@ -116,9 +120,14 @@ def choose(cfg, a, cwd, profile=None, qa_on=False):
 def _command_prefix(configured):
     """Longest known runner that prefixes the project test command, else the whole command.
     `python3 -m pytest -q` allows `python3 -m pytest ...`, not every `python3 -m`.
-    `pnpm run test` is not a known runner, so it stays whole and cannot launch another script."""
+    `pnpm run test` is not a known runner, so it stays whole and cannot launch another script. Trailing flags are
+    dropped: `uv run pytest -q` allows `uv run pytest tests/x.py`."""
     hits = [r for r in RUNNERS if len(configured) >= len(r) and configured[:len(r)] == r]
-    return max(hits, key=len) if hits else configured
+    if hits:
+        return max(hits, key=len)
+    while configured and configured[-1].startswith("-"):
+        configured = configured[:-1]
+    return configured
 
 
 def safe_argv(cmd, cfg):
@@ -132,20 +141,40 @@ def safe_argv(cmd, cfg):
     prefix = _command_prefix(configured)
     allowed = RUNNERS + ([prefix] if prefix else [])
     if not any(argv[:len(r)] == r for r in allowed if r):
-        return None, f"`{argv[0]}` is not a test runner the loop may run"
+        return None, f"`{argv[0]}` is not a test runner the loop may run" + (f"; the project's own is `{' '.join(prefix)}`" if prefix else "")
     return argv, ""
 
 
-def runs_test(argv, tests):
-    """True when argv names a changed test file or its module id. A stem that only sits inside the runner
-    (`test` inside `pytest`) does not count."""
-    named = set()
+def _path(arg):
+    return posixpath.normpath(arg.split("::", 1)[0].replace("\\", "/").removesuffix("/..."))
+
+
+def _named(argv):
+    """(paths the arguments run, paths they drop). The value of a filter flag such as -k is neither."""
+    named, dropped, flag = [], [], None
     for arg in argv:
-        head = arg.split("::", 1)[0]
-        named.update((arg, head, Path(head).name, Path(head).stem))
-        if "/" not in head and "\\" not in head:
-            named.update(head.split("."))
-    return any(t in named or Path(t).name in named or Path(t).stem in named for t in tests)
+        key, eq, value = arg.partition("=")
+        if flag:
+            (dropped if flag in DROP_FLAGS else []).append(_path(arg))
+            flag = None
+        elif arg.startswith("-"):
+            if eq and key in DROP_FLAGS:
+                dropped.append(_path(value))
+            flag = arg if not eq and arg in FILTER_FLAGS | DROP_FLAGS else None
+        else:
+            head = _path(arg)
+            parts = head.split(".") if "/" not in head else []
+            named += [head] + ["/".join(parts[:i]) + ".py" for i in range(1, len(parts) + 1)]
+    return named, dropped
+
+
+def runs_test(argv, tests):
+    """True when an argument runs a changed test: its repo path (a pytest node id counts), a folder that holds it,
+    or its Python module id, and no --ignore, --deselect or --exclude drops it. A file of the same name in another
+    folder, or the value of a -k or -t filter, never counts."""
+    named, dropped = _named(argv)
+    under = lambda t, p: t == p or p == "." or t.startswith(p + "/")
+    return any(any(under(t, p) for p in named) and not any(under(t, d) or fnmatch.fnmatch(t, d) for d in dropped) for t in tests)
 
 
 def run_boxed(argv, box, timeout=600):
