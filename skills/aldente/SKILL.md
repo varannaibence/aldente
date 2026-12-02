@@ -7,7 +7,7 @@ description: Core working rules for any coding task in any language. Decide and 
 
 ## Non-negotiables
 
-1. N1 Reversible work: decide and proceed. Pause only for an A4 item, or one A5 or A8 question in the A6 form.
+1. N1 Reversible work: decide and proceed. Pause only for an A4 item, one batched A5 ask, or one A8:stuck question, each line in the A6 form.
 2. N2 Build only what the request or a failing test needs.
 3. N3 Existing code has no authority. Rewrite it on proof (P2), never on taste.
 4. N4 Never game a check. A red check is information about the code, not an obstacle.
