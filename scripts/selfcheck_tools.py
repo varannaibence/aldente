@@ -11,11 +11,13 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
+import config
 import debug_bisect
 import llm_evals
 import onboard
 import perf
 import release
+import rules
 import security
 
 FAKE = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
@@ -120,14 +122,25 @@ def check_eval(fail):
 
 
 def check_onboard(fail):
+    """Onboard reads pinned commands, resolves relative JS and absolute Python imports, proposes only one-way
+    boundaries, and every boundary it proposes is one aldente rules can enforce."""
+    import tomllib
     files = {"package.json": json.dumps({"dependencies": {"react": "1"}, "scripts": {"test": "vitest run"}}),
+             "aldente.toml": '[commands]\ntest = "pnpm vitest run"\n',
              "src/ui/a.ts": 'import { x } from "../core/x";\n', "src/ui/b.ts": "export const b = 1;\n",
              "src/core/x.ts": "export const x = 1;\n", "src/core/y.ts": 'import { x } from "./x";\n', "app/invoices/page.tsx": "export default () => null;\n",
-             "src/api/a.ts": 'import { x } from "../core/x";\n', "src/api/b.ts": "export const b = 2;\n", "src/core/z.ts": 'import { b } from "../api/b";\n'}
+             "src/api/a.ts": 'import { x } from "../core/x";\n', "src/api/b.ts": "export const b = 2;\n", "src/core/z.ts": 'import { b } from "../api/b";\n',
+             "svc/api/views.py": "from svc.db import models\nimport json\n", "svc/api/urls.py": "from . import views\n",
+             "svc/db/__init__.py": "", "svc/db/models.py": "x = 1\n"}
     r, _ = repo([("start", files)])
-    _, out = captured(onboard.run, r)
-    if 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }' not in out or "web app: yes" not in out or "/invoices" not in out or 'from = ["src/ui/*"]' in out or "src/api" in out:
-        fail("E10", f"aldente onboard: want the core-not-ui boundary only (api and core import each other), web app yes and /invoices; got {out!r}")
+    _, out = captured(onboard.run, r, config.load(r))
+    want = ['pinned in aldente.toml', 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }', 'boundary = { from = ["svc/db/*"], to = ["svc/api/*"] }', "web app: yes", "/invoices"]
+    missing = [w for w in want if w not in out] + (["no api/core rule (they import each other)"] if "src/api" in out else [])
+    proposed = rules.load(tomllib.loads("\n".join(l for l in out.splitlines() if l.startswith(("[[rule]]", "id =", "boundary =", "fix =")))))[0]
+    tracked = set(files)
+    crossing = rules.scan_lines(proposed, "svc/db/models.py", [(2, "from svc.api import views")], tracked)
+    if missing or not crossing:
+        fail("E10", f"aldente onboard: missing {missing}, or its svc/db rule does not catch a new import of svc.api; got {out!r}")
 
 
 def check_all(fail):

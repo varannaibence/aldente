@@ -15,6 +15,7 @@ JS_IMPORT = re.compile(r"""(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*|^\s*
 PY_IMPORT = re.compile(r"^\s*(?:from\s+(\.*[\w.]*)\s+import\b|import\s+([\w.]+(?:\s*,\s*[\w.]+)*))")
 GO_IMPORT = re.compile(r"""^\s*(?:import\s+)?(?:[\w.]+\s+)?"([\w./-]+)"\s*$""")
 JS_EXT = ("", ".ts", ".tsx", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js")
+LOCATE_EXT = JS_EXT + (".py", "/__init__.py")
 
 
 @dataclass
@@ -62,6 +63,20 @@ def imports(path, text):
     return [(spec, posixpath.normpath(posixpath.join(posixpath.dirname(path), spec)) if spec.startswith(".") else None) for spec in JS_IMPORT.findall(text)]
 
 
+def locate(path, guess, files):
+    """The tracked file an import lands in: as written from the repo root, beside the importer (script-style Python),
+    or the one file under a src-style root that ends with it. Otherwise the guess itself (a package folder, or
+    something outside the repo such as the stdlib), which boundary globs and onboard's file check still judge."""
+    if guess is None or not files:
+        return guess
+    for cand in (guess, posixpath.join(posixpath.dirname(path), guess)):
+        hit = next((cand + e for e in LOCATE_EXT if cand + e in files), None)
+        if hit:
+            return hit
+    tails = [f for f in files if f.endswith(("/" + guess + ".py", "/" + guess + "/__init__.py"))]
+    return tails[0] if len(tails) == 1 else guess
+
+
 def py_path(path, mod):
     dots = len(mod) - len(mod.lstrip("."))
     if not dots:
@@ -86,15 +101,15 @@ def fnmatch_dir(path, globs):
     return any(g.endswith("/*") and (path == g[:-2] or path.startswith(g[:-1])) for g in globs)
 
 
-def scan_lines(rules, path, lines):
-    """Hits for one file. lines: [(lineno, text)]."""
+def scan_lines(rules, path, lines, files=None):
+    """Hits for one file. lines: [(lineno, text)]. files: the tracked paths, to resolve absolute imports."""
     hits = []
     for rule in rules:
         if rule["rx"] and scoped(rule, path, SOURCE):
             hits += [Hit(rule["id"], path, n, f"banned pattern: {t.strip()[:80]}", rule["fix"]) for n, t in lines if rule["rx"].search(t)]
         if isinstance(rule.get("boundary"), dict) and match(path, rule["boundary"].get("from") or []) and not match(path, rule.get("except") or []):
             hits += [Hit(rule["id"], path, n, f"import of {spec} crosses a banned boundary", rule["fix"])
-                     for n, t in lines for spec, resolved in imports(path, t) if crosses(rule, spec, resolved)]
+                     for n, t in lines for spec, resolved in imports(path, t) if crosses(rule, spec, locate(path, resolved, files))]
     return hits
 
 
@@ -107,7 +122,8 @@ def check(root, cfg, base):
     files, _ = gitdiff.collect(root, base)
     today = checks.datetime.date.today().isoformat()
     allow = {k for k, v in (cfg.get("allow") or {}).items() if str(v.get("until", "9999")) >= today}
-    hits = [h for f in files if f.status != "deleted" for h in scan_lines(rules, f.path, getattr(f, "new_lines", f.added))]
+    tracked = set(gitdiff.git(root, "ls-files").splitlines()) | {f.path for f in files}
+    hits = [h for f in files if f.status != "deleted" for h in scan_lines(rules, f.path, getattr(f, "new_lines", f.added), tracked)]
     blocked = bool(bad)
     for h in hits:
         ok = f"{h.rule}:{h.path}" in allow
@@ -123,12 +139,13 @@ def everywhere(root, cfg):
     for b in bad:
         print(f"WARN {b}")
     counts = {r["id"]: 0 for r in rules}
-    for p in gitdiff.git(root, "ls-files").splitlines():
+    tracked = gitdiff.git(root, "ls-files").splitlines()
+    for p in tracked:
         try:
             text = (Path(root) / p).read_text(errors="ignore")
         except OSError:
             continue
-        for h in scan_lines(rules, p, list(enumerate(text.split("\n"), 1))):
+        for h in scan_lines(rules, p, list(enumerate(text.split("\n"), 1)), set(tracked)):
             counts[h.rule] += 1
             print(f"  {h.rule}  {h.path}:{h.line}  {h.what}")
     for rid, n in counts.items():

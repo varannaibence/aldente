@@ -180,7 +180,7 @@ COMMANDS = {
                  BASE + [("--require", {"action": "store_true", "help": "a missing scanner fails instead of skipping"})]),
     "perf": ("each [perf.<name>] metric against its budget and the recorded baseline", lambda a, r, c, b: perf.run(r, c, a.record),
              [("--record", {"action": "store_true", "help": "write the current values as the baseline (human)"})]),
-    "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r), []),
+    "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r, c), []),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
     "qa": ("hidden user scenarios and a QA agent that tests the running app like a person", _qa,
