@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -39,6 +40,34 @@ def transcript(root, case):
     return str(main)
 
 
+def stop_tree(kind):
+    r = Path(tempfile.mkdtemp()).resolve()
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, check=True, capture_output=True)
+    g("init", "-q", "-b", "main")
+    (r / "a.py").write_text("x = 1\n")
+    (r / "README.md").write_text("base\n")
+    g("add", "-A")
+    g("commit", "-qm", "base")
+    if kind == "code":
+        (r / "a.py").write_text("x = 2\n")
+    elif kind == "doc":
+        (r / "README.md").write_text("edited\n")
+    elif kind == "both":
+        (r / "a.py").write_text("x = 2\n")
+        (r / "README.md").write_text("edited\n")
+    elif kind == "empty":
+        (r / "note.py").write_text("")
+    return r
+
+
+def stop_where(case, root):
+    return stop_tree(case["tree"]) if "tree" in case else root
+
+
+def stop_bad(case, got, raw):
+    return got != case["expect"] or case.get("reason", "") not in raw
+
+
 def run_hook_cases(fail):
     data = tomllib.loads((PACK / "evals" / "hooks.toml").read_text())
     root, store = Path(tempfile.mkdtemp()).resolve(), Path(tempfile.mkdtemp()).resolve()
@@ -65,10 +94,11 @@ def run_hook_cases(fail):
     for c in data.get("stop", []):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            hooks.stop({"last_assistant_message": c["text"]}, root, cfg)
-        got = json.loads(buf.getvalue())["decision"] if buf.getvalue().strip() else "none"
-        if got != c["expect"]:
-            fail("E2", f"stop case '{c['name']}': want {c['expect']}, got {got}")
+            hooks.stop({"last_assistant_message": c["text"]}, stop_where(c, root), cfg)
+        raw = buf.getvalue()
+        got = json.loads(raw)["decision"] if raw.strip() else "none"
+        if stop_bad(c, got, raw):
+            fail("E2", f"stop case '{c['name']}': want {c['expect']}, got {got} {raw[:240]!r}")
         n += 1
     for c in data.get("prompt", []):
         cfg = json.loads(json.dumps(config.DEFAULTS))

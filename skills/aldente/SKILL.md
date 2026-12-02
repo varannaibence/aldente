@@ -159,4 +159,4 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 ## Done
 
 - R2 When you commit, commit in small revertable chunks: one concern per commit (a refactor, a behavior change and a dependency bump never share one), 200 changed lines or fewer outside lockfiles and snapshots, each passing `aldente ci` on its own, the message saying why. The guard warns on bigger or mixed commits (G17).
-- R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8.
+- R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8. A code change pastes a `PASS` or `GATE` line from that run. "all green" does not count. A doc-only or empty diff does not need one.
