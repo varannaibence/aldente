@@ -1,6 +1,10 @@
 """`aldente onboard`: what the pack would set up in a repo, from the code itself. It changes nothing: commands,
-the import boundaries the code already keeps (as [[rule]] tables), web app settings, routes for scenarios, hotspots."""
+the import boundaries the code already keeps (as [[rule]] tables), a repo map the person may commit as AGENTS.md,
+web app settings, routes for scenarios, hotspots, and a note when the default branch has no required status check."""
+import json
 import re
+import shutil
+import subprocess
 from collections import Counter
 from pathlib import Path
 
@@ -75,6 +79,70 @@ def rule_text(a, b, n, files):
             f'fix = "{b} does not import {a} today ({a} imports it {n}x); pass data in instead"\n')
 
 
+def repo_map(root, cfg, files):
+    found = [rule_text(a, b, n, files).rstrip() for a, b, n in boundaries(root, files)]
+    lines = ["aldente ci", "boundaries:"]
+    for block in found or ["(none)"]:
+        lines.extend(block.splitlines())
+    lines.append("protected: " + ", ".join(cfg["paths"]["protected"]))
+    pause = [p for p in (cfg.get("pause") or {}).get("always") or [] if p]
+    lines.append("pause: " + (", ".join(pause) if pause else "(none)"))
+    skills = "Skills stay global. The skill gate loads them. Do not copy skills into this repo."
+    lines.append(skills)
+    if len(lines) > 100:
+        lines = lines[:99] + [skills]
+    return "\n".join(lines)
+
+
+def _gh(root, *args):
+    try:
+        return subprocess.run(["gh", *args], cwd=root, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _json(text):
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {}
+
+
+def _required(checks):
+    named = list(checks.get("contexts") or [])
+    named += [c.get("context") for c in checks.get("checks") or [] if isinstance(c, dict)]
+    return [c for c in named if c]
+
+
+def _protection_line(branch, api):
+    if api is None:
+        return "branch protection: skipped (could not read branch protection)"
+    text = api.stdout + api.stderr
+    unprotected = api.returncode != 0 and ("404" in text or "Branch not protected" in text)
+    if unprotected:
+        return f"WARN branch protection: {branch} has no branch protection and no required status check."
+    if api.returncode != 0:
+        return "branch protection: skipped (could not read branch protection)"
+    names = _required(_json(api.stdout).get("required_status_checks") or {})
+    if not names:
+        return f"WARN branch protection: {branch} has no required status check."
+    return f"branch protection: {branch} requires {', '.join(names)}"
+
+
+def protection_note(root):
+    if not shutil.which("gh"):
+        return "branch protection: skipped (gh not on PATH)"
+    if not gitdiff.git(root, "remote", "get-url", "origin", check=False).strip():
+        return "branch protection: skipped (no origin remote)"
+    view = _gh(root, "repo", "view", "--json", "nameWithOwner,defaultBranchRef")
+    info = _json(view.stdout) if view and view.returncode == 0 else {}
+    owner = info.get("nameWithOwner") or ""
+    branch = (info.get("defaultBranchRef") or {}).get("name") or ""
+    if not owner or not branch:
+        return "branch protection: skipped (gh repo view failed)"
+    return _protection_line(branch, _gh(root, "api", f"repos/{owner}/branches/{branch}/protection"))
+
+
 def run(root, cfg):
     root = Path(root)
     files = [p for p in gitdiff.git(root, "ls-files").splitlines() if p.endswith(CODE)]
@@ -86,4 +154,7 @@ def run(root, cfg):
     print(f"web app: {'yes' if ui else 'no'}" + (": set [qa] serve (with {port}) and url, then `aldente qa new` for: " + ", ".join(routes(root, files) or ["/"]) if ui else ""))
     print("hotspots: run `aldente quality --all`; old rule occurrences: `aldente rules --all`")
     print("then: aldente init, aldente init --hooks, aldente ci on the untouched base (aldente-onboard OB1-OB8)")
+    print("repo map (copy into AGENTS.md if you want it; this command does not write the file):")
+    print(repo_map(root, cfg, files))
+    print(protection_note(root))
     return 0
