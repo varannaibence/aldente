@@ -159,6 +159,79 @@ def check_lessons_closed(fail):
         fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
 
 
+SKILL_LINE = "Skills stay global. The skill gate loads them. Do not copy skills into this repo."
+GH = """#!/bin/sh
+if [ "$1" = repo ]; then
+  printf '%s\\n' '{"nameWithOwner":"example/example","defaultBranchRef":{"name":"main"}}'
+  exit 0
+fi
+printf '%s\\n' "$GH_BODY"
+exit "$GH_CODE"
+"""
+
+
+def map_problems(root, out, rc, note, pause="(none)"):
+    parts = out.split("\naldente ci\n", 1)
+    body = "" if len(parts) != 2 else "aldente ci\n" + parts[1].split("\nbranch protection:", 1)[0]
+    lines = body.splitlines()
+    bad = {
+        "exit": rc != 0,
+        "first": not lines or lines[0] != "aldente ci",
+        "length": len(lines) > 100 or len(lines) < 4,
+        "shape": "boundaries:" not in lines or SKILL_LINE not in lines or f"pause: {pause}" not in lines,
+        "protected": not any(l.startswith("protected: ") and "aldente.toml" in l for l in lines),
+        "written": (root / "AGENTS.md").exists() or (root / "skills").exists(),
+        "note": note not in out,
+    }
+    return [k for k, v in bad.items() if v]
+
+
+def with_gh(root, body, code):
+    bin_dir = Path(tempfile.mkdtemp())
+    (bin_dir / "gh").write_text(GH)
+    (bin_dir / "gh").chmod(0o755)
+    old = os.environ["PATH"]
+    os.environ["PATH"] = str(bin_dir) + os.pathsep + old
+    os.environ["GH_BODY"] = body
+    os.environ["GH_CODE"] = code
+    try:
+        return captured(onboard.run, root, config.load(root))
+    finally:
+        os.environ["PATH"] = old
+        os.environ.pop("GH_BODY", None)
+        os.environ.pop("GH_CODE", None)
+
+
+def check_repo_map(fail):
+    import shutil
+    r, _ = repo([("start", {"a.py": "x = 1\n"})])
+    rc, out = captured(onboard.run, r, config.load(r))
+    problems = map_problems(r, out, rc, "branch protection: skipped (no origin remote)")
+    (r / "aldente.toml").write_text('[pause]\nalways = ["deploy"]\n')
+    rc, out = captured(onboard.run, r, config.load(r))
+    problems += map_problems(r, out, rc, "branch protection: skipped (no origin remote)", "deploy")
+    bare = Path(tempfile.mkdtemp())
+    os.symlink(shutil.which("git"), bare / "git")
+    old = os.environ["PATH"]
+    os.environ["PATH"] = str(bare)
+    try:
+        rc, out = captured(onboard.run, r, config.load(r))
+    finally:
+        os.environ["PATH"] = old
+    problems += map_problems(r, out, rc, "branch protection: skipped (gh not on PATH)", "deploy")
+    subprocess.run(["git", "remote", "add", "origin", "https://github.com/example/example"], cwd=r, check=True)
+    for body, code, note in (
+        ('{"message":"Branch not protected","status":"404"}', "1", "WARN branch protection: main has no branch protection and no required status check."),
+        ('{"message":"Requires authentication","status":"401"}', "1", "branch protection: skipped (could not read branch protection)"),
+        ('{"required_status_checks":{"contexts":[]}}', "0", "WARN branch protection: main has no required status check."),
+        ('{"required_status_checks":{"checks":[{"context":"selfcheck"}]}}', "0", "branch protection: main requires selfcheck"),
+    ):
+        rc, out = with_gh(r, body, code)
+        problems += map_problems(r, out, rc, note, "deploy")
+    if problems:
+        fail("E10", f"aldente onboard map: {problems}; sample {out[:500]!r}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_repo_map, check_lessons_closed):
         check(fail)
