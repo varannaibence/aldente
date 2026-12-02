@@ -274,12 +274,16 @@ def check_commit_sizes():
     snap.mkdir(parents=True)
     (snap / "a.snap").write_text("".join(f"v{i}\n" for i in range(300)))
     g("add", "-A"); g("commit", "-qm", "update snapshots")
+    g("checkout", "-qb", "side")
+    (r / "b.py").write_text("".join(f"w{i} = {i}\n" for i in range(260)))
+    g("add", "-A"); g("commit", "-qm", "side change")
+    g("checkout", "-q", "main"); g("merge", "-q", "--no-ff", "-m", "Merge side", "side")
     import patterns as P
     got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
     paths = ("src/__snapshots__/a.snap", "e2e/a-snapshots/b.png", "src/snapshots/a.snap", "src/a.py", "src/snapshots/loader.py", "src/__snapshots__/evil.ts", "lib/mysnapshots/x.snap")
     snaps_counted = [P.omitted_from_size(p) for p in paths] != [True, True, True, False, False, False, False]
-    if len(got) != 2 or "251 lines" not in got[0] or any("snapshot" in w for w in got) or snaps_counted:
-        fail("E5", f"G17 commit-size check: want both 251-line commits flagged and snapshot baselines ignored, got {got}")
+    if len(got) != 3 or "251 lines" not in got[0] or any("snapshot" in w or "Merge" in w for w in got) or snaps_counted:
+        fail("E5", f"G17 commit-size check: want both 251-line commits and the 260-line side commit flagged, snapshot baselines and the merge commit not, got {got}")
 
 
 def check_quality():

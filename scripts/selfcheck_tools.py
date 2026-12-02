@@ -375,11 +375,15 @@ def check_metrics(fail):
     g("add", "-A")
     g("commit", "-qm", "snaps")
     g("commit", "--allow-empty", "-qm", "fix: note", "-m", "This reverts commit abcdef0")
+    g("checkout", "-qb", "side")
+    g("commit", "--allow-empty", "-qm", "side work")
+    g("checkout", "-q", "main")
+    g("merge", "-q", "--no-ff", "-m", "Revert-looking merge: Revert side", "side")
     span = f"{shas[0]}..HEAD"
     rc, out = captured(metrics.run, r, span)
     rc0, out0 = captured(metrics.run, r, "HEAD..HEAD")
     rc1, _ = captured(metrics.run, r, "no-such-rev")
-    want = f"range: {span}\ncommits: 8\nreverts: 2/8\nover 200 lines: 2/8\nmixed dependency and code: 2/8\n"
+    want = f"range: {span}\ncommits: 9\nreverts: 2/9\nover 200 lines: 2/9\nmixed dependency and code: 2/9\n"
     if rc or out != want or rc0 or "commits: 0\nreverts: 0/0\nover 200 lines: 0/0\nmixed dependency and code: 0/0\n" not in out0 or rc1 == 0:
         fail("E10", f"aldente metrics: want {want!r} and an empty range and a bad range; got {out!r} {out0!r} rc1={rc1}")
 

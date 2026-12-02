@@ -12,7 +12,7 @@ def _revert(root, sha, subject):
 
 
 def run(root, rev_range):
-    listed = subprocess.run(["git", "-c", "core.quotePath=false", "rev-list", "--reverse", rev_range], cwd=root, capture_output=True, text=True)
+    listed = subprocess.run(["git", "-c", "core.quotePath=false", "rev-list", "--reverse", "--no-merges", rev_range], cwd=root, capture_output=True, text=True)
     if listed.returncode != 0:
         print((listed.stderr or listed.stdout).strip())
         return 1

@@ -310,7 +310,7 @@ def commit_sizes(root, base):
     if not base:
         return []
     out = []
-    for sha in gitdiff.git(root, "rev-list", "--reverse", f"{base}..HEAD", check=False).split():
+    for sha in gitdiff.git(root, "rev-list", "--reverse", "--no-merges", f"{base}..HEAD", check=False).split():
         subject, total, code, deps = commit_stat(root, sha)
         if total > 200:
             out.append(Finding("G17", sha[:7], 0, f"commit '{subject[:50]}' changes {total} lines (limit 200)", "warn"))
