@@ -276,7 +276,8 @@ def check_commit_sizes():
     g("add", "-A"); g("commit", "-qm", "update snapshots")
     import patterns as P
     got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
-    snaps_counted = not P.omitted_from_size("src/__snapshots__/a.snap") or not P.omitted_from_size("e2e/a-snapshots/b.png") or not P.omitted_from_size("src/snapshots/a.snap") or P.omitted_from_size("src/a.py")
+    paths = ("src/__snapshots__/a.snap", "e2e/a-snapshots/b.png", "src/snapshots/a.snap", "src/a.py", "src/snapshots/loader.py", "src/__snapshots__/evil.ts", "lib/mysnapshots/x.snap")
+    snaps_counted = [P.omitted_from_size(p) for p in paths] != [True, True, True, False, False, False, False]
     if len(got) != 2 or "251 lines" not in got[0] or any("snapshot" in w for w in got) or snaps_counted:
         fail("E5", f"G17 commit-size check: want both 251-line commits flagged and snapshot baselines ignored, got {got}")
 

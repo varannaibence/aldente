@@ -152,7 +152,8 @@ def verify(ctx, cand, built):
     rows = changed(ctx)
     if not rows:
         return "no change was made"
-    size = sum(n for n, p in rows if not P.omitted_from_size(p))
+    # snapshots count here: real baselines are protected (Q2), so skipping them would only let other files dodge R2
+    size = sum(n for n, p in rows if not P.LOCKFILE.search(p))
     if size > 200:
         return f"change is {size} lines; the limit is 200 (R2). Make it smaller or drop the extra concern."
     banned = [p for _, p in rows if match(p, ctx.cfg["paths"]["protected"]) or p.rsplit("/", 1)[-1] in MANIFESTS or P.LOCKFILE.search(p)]

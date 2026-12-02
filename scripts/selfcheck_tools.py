@@ -201,6 +201,18 @@ def check_own_branch(fail):
         fail("E10", f"tamper check: want this run, a parallel loop and a new loop ignored and the ended afk/old watched; got watch={set(watch)} side_by_side={side_by_side} caught={caught}")
 
 
+def check_afk_size(fail):
+    """The unattended 200-line limit (R2) counts every file but lockfiles, including data in a folder named snapshots."""
+    import types
+    import afk_loop
+    r, _ = repo([("base", {"a.txt": "1"})])
+    (r / "src" / "snapshots").mkdir(parents=True)
+    (r / "src" / "snapshots" / "rules.json").write_text("1\n" * 300)
+    why = afk_loop.verify(types.SimpleNamespace(wt=r, cfg={"paths": {"protected": ["*"]}}), {}, {})
+    if "300 lines" not in str(why):
+        fail("E10", f"afk size limit: want 300 lines under src/snapshots/ counted against R2, got {why}")
+
+
 def check_ui_serve_cwd(fail):
     """`aldente ui` starts [ui] serve in the repo root, including when the process was launched from a subdirectory."""
     import ui_audit
@@ -228,5 +240,5 @@ def check_ui_serve_cwd(fail):
 
 
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_ui_serve_cwd):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_afk_size, check_ui_serve_cwd):
         check(fail)
