@@ -1,7 +1,4 @@
-"""Self-managed AFK loop: scout -> rank -> build -> verify -> commit -> independent review -> keep or roll back.
-The loop trusts no agent: it checks HEAD, the branch and the person's own checkout after every agent call, verifies
-with its own code, fails closed when no reviewer gives a verdict, and counts a review finding only when its repro
-fails on the change and passes on the parent."""
+"""Self-managed AFK loop. It trusts no agent: it checks HEAD, the branch and the person's checkout, verifies with its own code, and keeps a review finding only when its repro fails on the change and passes on the parent."""
 import datetime
 import json
 import os
@@ -68,14 +65,14 @@ class Ctx:
         return (data if rc == 0 and not moved else None), out
 
 
-def user_state(root):
-    refs = [r for r in gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines() if not r.startswith(("refs/heads/afk/", "refs/heads/loop/"))]
+def user_state(root, own=""):
+    refs = [r for r in gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines() if not own or not r.startswith(f"refs/heads/{own} ")]
     return gitdiff.git(root, "status", "--porcelain=v1") + "\n".join(refs)
 
 
 def after_agent(ctx):
     """Returns a reason when the agent moved HEAD or the branch (and undoes it). Raises Tampered for the person's checkout."""
-    if user_state(ctx.root) != ctx.snapshot:
+    if user_state(ctx.root, ctx.branch) != ctx.snapshot:
         raise Tampered("an agent changed the person's checkout or refs")
     head = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
     on = gitdiff.git(ctx.wt, "symbolic-ref", "-q", "HEAD", check=False).strip()
@@ -117,7 +114,7 @@ def as_int(value, default):
 
 
 def scout(ctx):
-    """Returns ranked candidates. Raises SystemExit when no scout gave a usable answer."""
+    """Returns (buildable, parked) candidates. Raises SystemExit when no scout gave a usable answer."""
     rc, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
     if rc:
         raise SystemExit("aldente afk scout failed: " + (machine.strip().splitlines() or ["no output"])[-1][:200])
@@ -137,15 +134,15 @@ def scout(ctx):
 
 
 def rank(cands):
-    seen, out = set(), []
+    seen, build, park = set(), [], []
     for c in cands:
         c = {k: (v if k in ("needs_human",) else str(v) if k in ("title", "evidence", "kind") else v) for k, v in c.items()}
         key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
-        if key in seen or not c.get("evidence") or c.get("needs_human") is True or as_int(c.get("size"), 999) > 400:
-            continue
-        seen.add(key)
-        out.append(c)
-    return sorted(out, key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
+        if key not in seen and c.get("evidence"):
+            seen.add(key)
+            (park if c.get("needs_human") is True or as_int(c.get("size"), 999) > 400 else build).append(c)
+    build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
+    return build, park
 
 
 def changed(ctx):
@@ -159,7 +156,7 @@ def verify(ctx, cand, built):
     rows = changed(ctx)
     if not rows:
         return "no change was made"
-    size = sum(n for n, p in rows if not P.LOCKFILE.search(p))
+    size = sum(n for n, p in rows if not P.omitted_from_size(p))
     if size > 200:
         return f"change is {size} lines; the limit is 200 (R2). Make it smaller or drop the extra concern."
     banned = [p for _, p in rows if match(p, ctx.cfg["paths"]["protected"]) or p.rsplit("/", 1)[-1] in MANIFESTS or P.LOCKFILE.search(p)]
@@ -179,7 +176,7 @@ def redgreen(ctx, cand, built, paths):
     argv, why = ag.safe_argv(built.get("test_cmd"), ctx.cfg)
     if not tests or argv is None:
         return f"a bug fix needs a changed test and test_cmd as a plain test-runner call that runs it (V5): {why or 'no test file changed'}"
-    if not any(Path(t).stem in " ".join(argv) or t in argv for t in tests):
+    if not ag.runs_test(argv, tests):
         return f"test_cmd `{' '.join(argv)}` does not run any changed test ({', '.join(tests)}) (V5)"
     base = worktree(ctx, "HEAD")
     try:
@@ -341,7 +338,7 @@ def start(root, cfg, a, body, name=None):
     try:
         branch, wt = new_branch(root, d, stem)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
-        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root), time.time() + a.hours * 3600)
+        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root, branch), time.time() + a.hours * 3600)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
         with qa.sealed(hold):
@@ -379,8 +376,11 @@ def tried(ctx, cand):
 def loop(ctx, log):
     if prepare(ctx, log):
         return 1
+    build, parked = scout(ctx)
+    for cand in parked:
+        log("parked", cand.get("title", "?"), "needs a human decision (A5)" if cand.get("needs_human") else "over 400 changed lines (Q5)")
     kept = misses = 0
-    for cand in scout(ctx):
+    for cand in build:
         if time.time() > ctx.deadline or kept >= ctx.a.max_commits or misses >= 3:
             break
         status, why, sha = tried(ctx, cand)

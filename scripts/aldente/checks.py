@@ -300,7 +300,7 @@ def commit_sizes(root, base):
     for sha in gitdiff.git(root, "rev-list", "--reverse", f"{base}..HEAD", check=False).split():
         stat = gitdiff.git(root, "show", "--numstat", "--format=%s", sha, check=False).strip().split("\n")
         subject, rows = stat[0], [r.split("\t") for r in stat[1:] if r.count("\t") == 2]
-        counted = [(int(a) + int(d), p) for a, d, p in rows if a.isdigit() and not P.LOCKFILE.search(p) and "snapshots/" not in p]
+        counted = [(int(a) + int(d), p) for a, d, p in rows if a.isdigit() and not P.omitted_from_size(p)]
         total = sum(n for n, _ in counted)
         deps = any(P.LOCKFILE.search(p) or p.rsplit("/", 1)[-1] in ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile") for _, _, p in rows)
         code = sum(n for n, p in counted if p.rsplit(".", 1)[-1] in P.CODE_EXT)

@@ -270,9 +270,15 @@ def check_commit_sizes():
     g("commit", "-qam", "big change")
     (r / "a.py").write_text("x = 1\n")
     g("commit", "-qam", "small change")
+    snap = r / "src" / "__snapshots__"
+    snap.mkdir(parents=True)
+    (snap / "a.snap").write_text("".join(f"v{i}\n" for i in range(300)))
+    g("add", "-A"); g("commit", "-qm", "update snapshots")
+    import patterns as P
     got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
-    if len(got) != 2 or "251 lines" not in got[0]:
-        fail("E5", f"G17 commit-size check: want both 251-line commits flagged, got {got}")
+    snaps_counted = not P.omitted_from_size("src/__snapshots__/a.snap") or not P.omitted_from_size("e2e/a-snapshots/b.png") or not P.omitted_from_size("src/snapshots/a.snap") or P.omitted_from_size("src/a.py")
+    if len(got) != 2 or "251 lines" not in got[0] or any("snapshot" in w for w in got) or snaps_counted:
+        fail("E5", f"G17 commit-size check: want both 251-line commits flagged and snapshot baselines ignored, got {got}")
 
 
 def check_quality():

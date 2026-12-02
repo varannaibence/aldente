@@ -159,6 +159,67 @@ def check_lessons_closed(fail):
         fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
 
 
+def check_agent_commands(fail):
+    """A project test command does not widen into every tool that shares its first words, and a test_cmd
+    has to name the changed test rather than merely contain its stem inside the runner."""
+    import afk_agents as ag
+    py = {"commands": {"test": "python3 -m pytest -q"}}
+    npm = {"commands": {"test": "pnpm run test"}}
+    unit = {"commands": {"test": "python3 -m unittest -q"}}
+    ok = ag.safe_argv("python3 -m pytest tests/test_cart.py", py)[0]
+    bad = ag.safe_argv("python3 -m http.server", py)[0]
+    bad2 = ag.safe_argv("pnpm run deploy", npm)[0]
+    ok2 = ag.safe_argv("pnpm run test src/a.test.ts", npm)[0]
+    ok3 = ag.safe_argv("python3 -m unittest -q test_add", unit)[0]
+    names = ag.runs_test(["python3", "-m", "unittest", "-q", "test_add"], ["test_add.py"])
+    nodeid = ag.runs_test(["python3", "-m", "unittest", "tests.test_add"], ["tests/test_add.py"])
+    decoy = ag.runs_test(["python3", "-m", "pytest", "other.py"], ["test.py"])
+    if not ok or bad or bad2 or not ok2 or not ok3 or not names or not nodeid or decoy:
+        fail("E10", f"agent commands: pytest/unittest/pnpm-run-test should be allowed and http.server, pnpm run deploy and a pytest command that does not name test.py should not; got ok={ok} bad={bad} bad2={bad2} ok2={ok2} ok3={ok3} names={names} nodeid={nodeid} decoy={decoy}")
+
+
+def check_own_branch(fail):
+    """The tamper check ignores this run's branch and nothing else, so another afk or loop branch cannot be rewritten."""
+    import afk_loop
+    r, shas = repo([("base", {"a.txt": "1"}), ("next", {"a.txt": "2"})])
+    g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, text=True, check=True)
+    g("branch", "afk/today", shas[0])
+    g("branch", "afk/other", shas[0])
+    g("branch", "loop/feat", shas[0])
+    base = afk_loop.user_state(r, "afk/today")
+    g("update-ref", "refs/heads/afk/today", shas[1])
+    after_own = afk_loop.user_state(r, "afk/today")
+    g("update-ref", "refs/heads/afk/other", shas[1])
+    after_other = afk_loop.user_state(r, "afk/today")
+    if after_own != base or after_other == base or "refs/heads/afk/today" in base or "refs/heads/loop/feat" not in base:
+        fail("E10", "tamper check should ignore only afk/today and still see afk/other and loop/feat")
+
+
+def check_ui_serve_cwd(fail):
+    """`aldente ui` starts [ui] serve in the repo root, including when the process was launched from a subdirectory."""
+    import ui_audit
+    import ui_monkey
+    root = Path(tempfile.mkdtemp())
+    seen = []
+    real = ui_audit.serve
+
+    def fake(cmd, url, wait=90, cwd=None):
+        seen.append(Path(cwd).resolve() if cwd else cwd)
+        return None
+
+    ui_audit.serve = fake
+    try:
+        try:
+            ui_audit._rendered(root, {"serve": "pnpm vite"}, ["http://127.0.0.1:9/"], "1440x900")
+        except (RuntimeError, OSError, ValueError):
+            pass
+        ui_monkey.run(root, {"ui": {"serve": "pnpm vite"}}, ["http://127.0.0.1:9/"], ui_audit.Request(monkey=1, seeds=[1]))
+    finally:
+        ui_audit.serve = real
+    if seen != [root.resolve(), root.resolve()]:
+        fail("E10", f"ui serve should start in the repo root for audit and monkey, got {seen}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_ui_serve_cwd):
         check(fail)
