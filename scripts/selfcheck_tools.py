@@ -285,6 +285,7 @@ if [ "$1" = repo ]; then
   printf '%s\\n' '{"nameWithOwner":"example/example","defaultBranchRef":{"name":"main"}}'
   exit 0
 fi
+case "$2" in */rules/branches/*) printf '%s\\n' "$GH_RULES"; exit 0;; esac
 printf '%s\\n' "$GH_BODY"
 exit "$GH_CODE"
 """
@@ -306,7 +307,7 @@ def map_problems(root, out, rc, note, pause="(none)"):
     return [k for k, v in bad.items() if v]
 
 
-def with_gh(root, body, code):
+def with_gh(root, body, code, rules="[]"):
     bin_dir = Path(tempfile.mkdtemp())
     (bin_dir / "gh").write_text(GH)
     (bin_dir / "gh").chmod(0o755)
@@ -314,12 +315,14 @@ def with_gh(root, body, code):
     os.environ["PATH"] = str(bin_dir) + os.pathsep + old
     os.environ["GH_BODY"] = body
     os.environ["GH_CODE"] = code
+    os.environ["GH_RULES"] = rules
     try:
         return captured(onboard.run, root, config.load(root))
     finally:
         os.environ["PATH"] = old
         os.environ.pop("GH_BODY", None)
         os.environ.pop("GH_CODE", None)
+        os.environ.pop("GH_RULES", None)
 
 
 def check_repo_map(fail):
@@ -340,13 +343,16 @@ def check_repo_map(fail):
         os.environ["PATH"] = old
     problems += map_problems(r, out, rc, "branch protection: skipped (gh not on PATH)", "deploy")
     subprocess.run(["git", "remote", "add", "origin", "https://github.com/example/example"], cwd=r, check=True)
-    for body, code, note in (
-        ('{"message":"Branch not protected","status":"404"}', "1", "WARN branch protection: main has no branch protection and no required status check."),
-        ('{"message":"Requires authentication","status":"401"}', "1", "branch protection: skipped (could not read branch protection)"),
-        ('{"required_status_checks":{"contexts":[]}}', "0", "WARN branch protection: main has no required status check."),
-        ('{"required_status_checks":{"checks":[{"context":"selfcheck"}]}}', "0", "branch protection: main requires selfcheck"),
+    unprotected, ruleset = '{"message":"Branch not protected","status":"404"}', '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"selfcheck"}]}}]'
+    for body, code, note, rules in (
+        (unprotected, "1", "WARN branch protection: main has no branch protection and no required status check.", "[]"),
+        ('{"message":"Requires authentication","status":"401"}', "1", "branch protection: skipped (could not read branch protection)", "[]"),
+        ('{"message":"Not Found","status":"404"}', "1", "branch protection: skipped (could not read branch protection)", "[]"),
+        ('{"required_status_checks":{"contexts":[]}}', "0", "WARN branch protection: main has no required status check.", "[]"),
+        ('{"required_status_checks":{"checks":[{"context":"selfcheck"}]}}', "0", "branch protection: main requires selfcheck", "[]"),
+        (unprotected, "1", "branch protection: main requires selfcheck", ruleset),
     ):
-        rc, out = with_gh(r, body, code)
+        rc, out = with_gh(r, body, code, rules)
         problems += map_problems(r, out, rc, note, "deploy")
     if problems:
         fail("E10", f"aldente onboard map: {problems}; sample {out[:500]!r}")

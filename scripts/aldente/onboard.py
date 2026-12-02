@@ -114,19 +114,26 @@ def _required(checks):
     return [c for c in named if c]
 
 
-def _protection_line(branch, api):
-    if api is None:
+def _ruleset_checks(root, owner, branch):
+    """Status checks that repository rulesets require on branch. Rulesets replace classic branch protection."""
+    api = _gh(root, "api", f"repos/{owner}/rules/branches/{branch}")
+    found = _json(api.stdout) if api and api.returncode == 0 else []
+    rules = [r for r in found if isinstance(r, dict) and r.get("type") == "required_status_checks"] if isinstance(found, list) else []
+    return [c["context"] for r in rules for c in (r.get("parameters") or {}).get("required_status_checks") or [] if isinstance(c, dict) and c.get("context")]
+
+
+def _protection_line(branch, api, ruleset=()):
+    """What classic protection plus rulesets require on branch, a warning when nothing is, or a skip. Only GitHub's
+    "Branch not protected" means unprotected: a bare 404 is also what a token without admin rights gets."""
+    classic = _required(_json(api.stdout).get("required_status_checks") or {}) if api and api.returncode == 0 else []
+    names = classic + [n for n in ruleset if n not in classic]
+    if names:
+        return f"branch protection: {branch} requires {', '.join(names)}"
+    if api is None or (api.returncode != 0 and "Branch not protected" not in api.stdout + api.stderr):
         return "branch protection: skipped (could not read branch protection)"
-    text = api.stdout + api.stderr
-    unprotected = api.returncode != 0 and ("404" in text or "Branch not protected" in text)
-    if unprotected:
-        return f"WARN branch protection: {branch} has no branch protection and no required status check."
     if api.returncode != 0:
-        return "branch protection: skipped (could not read branch protection)"
-    names = _required(_json(api.stdout).get("required_status_checks") or {})
-    if not names:
-        return f"WARN branch protection: {branch} has no required status check."
-    return f"branch protection: {branch} requires {', '.join(names)}"
+        return f"WARN branch protection: {branch} has no branch protection and no required status check."
+    return f"WARN branch protection: {branch} has no required status check."
 
 
 def protection_note(root):
@@ -140,7 +147,7 @@ def protection_note(root):
     branch = (info.get("defaultBranchRef") or {}).get("name") or ""
     if not owner or not branch:
         return "branch protection: skipped (gh repo view failed)"
-    return _protection_line(branch, _gh(root, "api", f"repos/{owner}/branches/{branch}/protection"))
+    return _protection_line(branch, _gh(root, "api", f"repos/{owner}/branches/{branch}/protection"), _ruleset_checks(root, owner, branch))
 
 
 def run(root, cfg):

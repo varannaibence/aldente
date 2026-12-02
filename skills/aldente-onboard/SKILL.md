@@ -22,7 +22,7 @@ When `gh` is on PATH it warns if the default branch has no branch protection or 
 - OB7 Legacy debt stays put: quality hotspots and old rule occurrences are listed for later (aldente-codemod, the afk loop), never fixed during setup.
 - OB8 Finish with a watched first unattended run: `aldente afk run --hours 0.5`, read the report with the person, then hand over.
 - OB9 Show the repo map in the reply and leave `AGENTS.md` unwritten. Skills stay installed globally. The skill gate loads them. Do not copy skills into the repo.
-- OB10 When `gh` is on PATH, warn if the default branch has no branch protection or required status check. When it is not, print the skip note and continue.
+- OB10 When `gh` is on PATH, warn if the default branch has no required status check, from classic branch protection or a ruleset. When it is not, print the skip note and continue.
 
 ## Don't
 
