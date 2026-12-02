@@ -10,6 +10,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
+import ci
 import config
 import gitdiff
 import hooks
@@ -60,8 +61,17 @@ def stop_tree(kind):
     return r
 
 
-def stop_where(case, root):
-    return stop_tree(case["tree"]) if "tree" in case else root
+def stop_where(case, root, cfg):
+    """The tree a stop case runs in, after the ci run and the earlier turns the case says came first."""
+    where = stop_tree(case["tree"]) if "tree" in case else root
+    if case.get("ci"):
+        ci.record(where, cfg)
+    if case.get("ci") == "stale":
+        (where / "a.py").write_text("x = 3\n")
+    with contextlib.redirect_stdout(io.StringIO()):
+        for before in case.get("before", []):
+            hooks.stop({"last_assistant_message": before}, where, cfg)
+    return where
 
 
 def stop_bad(case, got, raw):
@@ -92,10 +102,7 @@ def run_hook_cases(fail):
             fail("E2", f"pre-tool case '{c['name']}': want {c['expect']}, got {got}")
         n += 1
     for c in data.get("stop", []):
-        buf, where = io.StringIO(), stop_where(c, root)
-        with contextlib.redirect_stdout(io.StringIO()):
-            for before in c.get("before", []):
-                hooks.stop({"last_assistant_message": before}, where, cfg)
+        buf, where = io.StringIO(), stop_where(c, root, cfg)
         with contextlib.redirect_stdout(buf):
             hooks.stop({"last_assistant_message": c["text"]}, where, cfg)
         raw = buf.getvalue()

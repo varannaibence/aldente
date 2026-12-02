@@ -191,6 +191,22 @@ def check_agent_commands(fail):
         fail("E10", f"agent commands: {wrong}")
 
 
+def check_ci_record(fail):
+    """Only a full `aldente ci` run marks the tree as judged: --only and --fast do not, and a later edit unmarks it."""
+    import ci
+    r, _ = repo([("base", {"a.py": "x = 1\n"})])
+    cfg = dict(config.load(r), commands={})
+    (r / "a.py").write_text("x = 2\n")
+    states = []
+    for kw in ({"only": "guard"}, {"fast": True}, {}):
+        captured(lambda: ci.run(r, cfg, "HEAD", **kw))
+        states.append(ci.ran_on_this_tree(r, cfg))
+    (r / "a.py").write_text("x = 3\n")
+    states.append(ci.ran_on_this_tree(r, cfg))
+    if states != [False, False, True, False]:
+        fail("E10", f"ci record: want --only and --fast unrecorded, a full run recorded, a later edit stale; got {states}")
+
+
 def check_parked(fail):
     """A candidate is parked with the reason that applies: a human call, no usable size, or a size over 400."""
     import afk_loop
@@ -369,5 +385,5 @@ def check_metrics(fail):
 
 
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_parked, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
         check(fail)

@@ -192,9 +192,12 @@ def _code_diff(files):
     return any(not f.path.endswith(DOC_EXT) and (f.added or f.removed) for f in files)
 
 
-def missing_ci_line(text, files):
-    if not _code_diff(files) or CI_LINE.search(text or ""):
+def missing_ci_line(text, files, ran=True):
+    if not _code_diff(files) or (CI_LINE.search(text or "") and ran):
         return None
+    if CI_LINE.search(text or ""):
+        return ("STOP-EVIDENCE [R1]: the reply shows aldente ci lines, but no full `aldente ci` run judged this tree: "
+                "the last one ran before the latest change, or none ran. Run `aldente ci` now and paste what it prints.")
     return ("STOP-EVIDENCE [R1]: the work tree differs from the base and the reply has no aldente ci result. "
             "Run `aldente ci` and paste its lines. A pass line looks like `PASS guard` or `PASS selfcheck (2s)`. "
             "A failure line looks like `GATE ci/test FAIL | WHAT <command> exited 1 | WHERE - | FIX <fix>`. "
@@ -218,7 +221,7 @@ def stop(event, root, cfg):
             digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
             cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
             if files and not (cache.exists() and cache.read_text() == digest):
-                problems.extend(filter(None, [missing_ci_line(text, files)]))
+                problems.extend(filter(None, [missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))]))
                 blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
                 problems += [l for l in lines if " FAIL " in l]
                 if not blocked:

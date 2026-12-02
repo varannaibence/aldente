@@ -280,12 +280,14 @@ reason = "STOP-EVIDENCE"
 
 [[stop]]
 name = "code diff pastes a PASS line"
+ci = true
 text = "Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"
 tree = "code"
 expect = "none"
 
 [[stop]]
 name = "code diff pastes a GATE line"
+ci = true
 text = "Needs you.\n\nGATE ci/test FAIL | WHAT `pytest` exited 1 | WHERE - | FIX fix the assertion"
 tree = "code"
 expect = "none"
@@ -317,7 +319,23 @@ reason = "PASS guard"
 
 [[stop]]
 name = "unchanged code diff already checked in an earlier turn"
+ci = true
 before = ["Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"]
 text = "The rounding lives in vat.py, line 12."
 tree = "code"
 expect = "none"
+
+[[stop]]
+name = "code diff types a PASS line that no ci run made"
+text = "Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"
+tree = "code"
+expect = "block"
+reason = "no full `aldente ci` run judged this tree"
+
+[[stop]]
+name = "code changed after the ci run it pastes"
+text = "Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"
+tree = "code"
+ci = "stale"
+expect = "block"
+reason = "no full `aldente ci` run judged this tree"
