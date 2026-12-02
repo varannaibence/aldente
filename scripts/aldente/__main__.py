@@ -31,6 +31,7 @@ import perf
 import release
 import security
 import lessons
+import metrics
 import init
 
 PACK = Path(__file__).resolve().parents[2]
@@ -181,6 +182,9 @@ COMMANDS = {
     "perf": ("each [perf.<name>] metric against its budget and the recorded baseline", lambda a, r, c, b: perf.run(r, c, a.record),
              [("--record", {"action": "store_true", "help": "write the current values as the baseline (human)"})]),
     "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r, c), []),
+    "metrics": ("revert rate, commits over 200 lines, and mixed dependency commits in a git range",
+                lambda a, r, c, b: metrics.run(r, a.range or f"{b}..HEAD"),
+                BASE + [("range", {"nargs": "?", "help": "git revision range; default <base>..HEAD"})]),
     "arena": ("arena helpers", lambda a, r, c, b: arena.tally(a.dir), [("action", {"choices": ["tally"]}), ("dir", {})]),
     "nitpick": ("nitpick helpers", lambda a, r, c, b: nitpick.check(a.report), [("action", {"choices": ["check"]}), ("report", {})]),
     "qa": ("hidden user scenarios and a QA agent that tests the running app like a person", _qa,
