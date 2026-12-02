@@ -92,9 +92,12 @@ def run_hook_cases(fail):
             fail("E2", f"pre-tool case '{c['name']}': want {c['expect']}, got {got}")
         n += 1
     for c in data.get("stop", []):
-        buf = io.StringIO()
+        buf, where = io.StringIO(), stop_where(c, root)
+        with contextlib.redirect_stdout(io.StringIO()):
+            for before in c.get("before", []):
+                hooks.stop({"last_assistant_message": before}, where, cfg)
         with contextlib.redirect_stdout(buf):
-            hooks.stop({"last_assistant_message": c["text"]}, stop_where(c, root), cfg)
+            hooks.stop({"last_assistant_message": c["text"]}, where, cfg)
         raw = buf.getvalue()
         got = json.loads(raw)["decision"] if raw.strip() else "none"
         if stop_bad(c, got, raw):

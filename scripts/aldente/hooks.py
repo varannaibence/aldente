@@ -216,9 +216,9 @@ def stop(event, root, cfg):
     try:
         if gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() == "true":
             digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
-            problems.extend(filter(None, [missing_ci_line(text, files)]))
             cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
             if files and not (cache.exists() and cache.read_text() == digest):
+                problems.extend(filter(None, [missing_ci_line(text, files)]))
                 blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
                 problems += [l for l in lines if " FAIL " in l]
                 if not blocked:

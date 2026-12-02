@@ -314,3 +314,10 @@ text = "Updated the parser and the readme. All green."
 tree = "both"
 expect = "block"
 reason = "PASS guard"
+
+[[stop]]
+name = "unchanged code diff already checked in an earlier turn"
+before = ["Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"]
+text = "The rounding lives in vat.py, line 12."
+tree = "code"
+expect = "none"
