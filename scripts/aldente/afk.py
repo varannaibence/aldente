@@ -8,6 +8,7 @@ from pathlib import Path
 import ci
 import gitdiff
 import lessons
+from config import match
 import slop
 
 STATUSES = ("kept", "reverted", "parked", "dropped")
@@ -20,11 +21,11 @@ def ledger(root, date=None):
     return d / f"{date or datetime.date.today().isoformat()}.jsonl"
 
 
-def slop_ids(root):
-    """Text slop pattern ids found across every tracked prose or code file."""
+def slop_ids(root, cfg):
+    """Text slop pattern ids found across every tracked prose or code file outside [paths] ignore."""
     patterns, ids = slop.load("text"), []
     for p in gitdiff.git(root, "ls-files").splitlines():
-        if slop.ext(p) not in slop.EXT["text"] | slop.CODE_TEXT_EXT:
+        if slop.ext(p) not in slop.EXT["text"] | slop.CODE_TEXT_EXT or match(p, cfg["paths"].get("ignore", [])):
             continue
         try:
             text = (Path(root) / p).read_text(errors="ignore")
@@ -44,7 +45,7 @@ def scout(root, cfg, base):
         if cmd:
             rc, out, _, log = ci.run_command(f"afk-{name}", cmd, root, ledger(root).parent)
             print(f"  {name:7} {'red: ' + ci.gate_line(name, cmd, rc, out, log)[:160] if rc else 'green'}")
-    for pid, n in Counter(slop_ids(root)).most_common(8):
+    for pid, n in Counter(slop_ids(root, cfg)).most_common(8):
         print(f"  slop    {pid} x{n}")
     for item in [i for i in lessons.read(root) if i["status"] == "open"][:10]:
         print(f"  lesson  {item['id']} open since {item['date']}: {item['what'][:140]} -> make it fail mechanically (test, type, API; a [[rule]] needs_human)")

@@ -28,7 +28,7 @@ REQUIREMENTS = {
     "extensible design": ["M2", "M5", "M12"], "honest CI": ["V1", "V5", "V6", "V11", "G3", "G5"], "domain expert": ["E1", "E4", "E6"],
     "low-effort UX": ["U1", "U2", "U3"], "factory stages": ["R1", "W1", "W4"], "UI as a human": ["I1", "I5", "I10"],
     "tests, formal, runtime, CI authoring": ["V1", "V5", "V11", "V12"], "skills actually used": ["N7"], "mistakes become checks": ["P9"],
-    "robust UI and UX checks": ["Y2", "Y10", "Y12"],
+    "UI and UX measured on the rendered page": ["Y2", "Y10", "Y12"],
 }
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)

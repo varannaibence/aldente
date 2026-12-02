@@ -7,9 +7,9 @@ description: How to talk to people. Lead with the answer, use plain words in the
 
 ## Rules
 
-- H1 Line 1 is the answer or result in one sentence. No preamble, no restated question, no closing recap, no "let me know if".
+- H1 Line 1 is the answer or result in one sentence. No preamble, no restated question, no closing recap, no `let me know if`.
 - H2 Write in the user's language (`project.user_language`, otherwise the language of their last message). Identifiers, commands and paths stay as they are.
-- H3 Plain words, short sentences. Gloss jargon in 5 words or fewer. Banned: delve, robust, leverage, seamless, comprehensive, "it is worth noting", "in summary", "great question", stacked hedges, and their equivalents in the user's language.
+- H3 Plain words, short sentences. Gloss jargon in 5 words or fewer. Banned: `delve`, `robust`, `leverage`, `seamless`, `comprehensive`, `it is worth noting`, `in summary`, `great question`, stacked hedges, and their equivalents in the user's language.
 - H4 Add a visual only when the reader could not redraw it from one sentence. A process or branch gets a flowchart of 12 nodes or fewer. Three or more actors get a sequence diagram. A change gets a Before/After table. Options get a table with the recommended row marked. Every number gets its unit and its comparison point ("40 ms, was 300 ms").
 - H5 Where diagrams do not render (a terminal), use an arrow chain of 3 to 7 steps (`request -> valid? -no-> 400`) or a table instead of mermaid.
 - H6 Default budget: 150 words of prose plus visuals, unless depth was asked for. Tables and code do not count. Paragraphs of 4 sentences or fewer. At most 7 bullets, one nesting level.

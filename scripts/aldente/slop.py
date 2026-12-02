@@ -13,6 +13,8 @@ CODE_TEXT_EXT = {"ts", "tsx", "js", "jsx", "mjs", "cjs", "py", "go", "rb", "kt",
 STRING = re.compile(r"""(["'`])((?:\\.|(?!\1).){3,})\1""")
 JSX_TEXT = re.compile(r">([^<>{}]{3,})<")
 HU_ONLY = re.compile(r"[őűŐŰ]")
+MD_EXT = {"md", "mdx"}
+INLINE_CODE = re.compile(r"`[^`\n]+`")
 HU_ANY = re.compile(r"[áéíóöőúüű]", re.I)
 HU_PATH = re.compile(r"(^|[/._-])hu([/._-]|$)", re.I)
 
@@ -28,8 +30,22 @@ def load(kind):
     return out
 
 
+def markdown(lines):
+    """Markdown without code: fenced blocks and inline code spans are quoted examples, not the writer's prose."""
+    out, fenced = [], False
+    for n, t in lines:
+        if t.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if not fenced:
+            out.append((n, INLINE_CODE.sub("", t)))
+    return out
+
+
 def prose(path, lines):
-    """For code files keep only string literals and JSX text, with their line numbers."""
+    """For code files keep only string literals and JSX text; for Markdown and replies drop code. Line numbers stay."""
+    if ext(path) in MD_EXT or path == "<reply>":
+        return markdown(lines)
     if ext(path) not in CODE_TEXT_EXT:
         return lines
     out = []

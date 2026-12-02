@@ -320,3 +320,33 @@ content = '''
 <p>Feature 1 of the spec covers recurring invoices.</p>
 '''
 expect = []
+
+[[case]]
+name = "markdown code spans and fences quote slop as an example; a regex lookahead is not stacked punctuation"
+path = "skills/style/SKILL.md"
+content = '''
+- Never write `seamless` or `In today's fast-paced world`; name the step that disappeared.
+
+```text
+Before: Unlock seamless collaboration!!
+```
+
+The lens regex `pickle\\.loads(?!.*safe)` flags unsafe loads.
+'''
+expect = []
+
+[[case]]
+name = "the same phrase outside code in markdown still fires"
+path = "docs/landing.md"
+content = '''
+Collaboration is seamless now!!
+'''
+expect = ["Z-exclaim", "Z-seamless"]
+
+[[case]]
+name = "a regex negative lookahead in a data file is not stacked punctuation"
+path = "data/lenses.json"
+content = '''
+{"pattern": "\\\\brescue\\\\b(?!.*raise)", "why": "a rescue that swallows"}
+'''
+expect = []
