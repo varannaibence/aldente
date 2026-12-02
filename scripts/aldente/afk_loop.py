@@ -110,7 +110,7 @@ def as_int(value, default):
 
 
 def scout(ctx):
-    """Returns (buildable, parked) candidates. Raises SystemExit when no scout gave a usable answer."""
+    """Returns (buildable, [(parked, why)]) candidates. Raises SystemExit when no scout gave a usable answer."""
     rc, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
     if rc:
         raise SystemExit("aldente afk scout failed: " + (machine.strip().splitlines() or ["no output"])[-1][:200])
@@ -136,7 +136,8 @@ def rank(cands):
         key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
         if key not in seen and c.get("evidence"):
             seen.add(key)
-            (park if c.get("needs_human") is True or as_int(c.get("size"), 999) > 400 else build).append(c)
+            why = afk.parked_because(c)
+            park.append((c, why)) if why else build.append(c)
     build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
     return build, park
 
@@ -375,8 +376,8 @@ def loop(ctx, log):
     if prepare(ctx, log):
         return 1
     build, parked = scout(ctx)
-    for cand in parked:
-        log("parked", cand.get("title", "?"), "needs a human decision (A5)" if cand.get("needs_human") else "over 400 changed lines (Q5)")
+    for cand, why in parked:
+        log("parked", cand.get("title", "?"), why)
     kept = misses = 0
     for cand in build:
         if time.time() > ctx.deadline or kept >= ctx.a.max_commits or misses >= 3:

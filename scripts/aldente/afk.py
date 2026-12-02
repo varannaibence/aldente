@@ -33,6 +33,17 @@ def user_state(root, watch):
     return gitdiff.git(root, "status", "--porcelain=v1") + "\n".join(r for r in refs if not r.startswith(RUN_REFS) or r.split(" ")[0] in watch)
 
 
+def parked_because(cand):
+    """Why an afk candidate waits for a person (A5, Q5), or None when the loop may build it."""
+    if str(cand.get("needs_human")).strip().lower() in ("true", "yes"):
+        return "needs a human decision (A5)"
+    try:
+        size = int(cand.get("size"))
+    except (TypeError, ValueError):
+        return f"no usable size estimate ({str(cand.get('size'))[:20]}), so it may be over 400 changed lines (Q5)"
+    return f"estimated {size} changed lines, over 400 (Q5)" if size > 400 else None
+
+
 def ledger(root, date=None):
     d = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "afk"
     d.mkdir(parents=True, exist_ok=True)

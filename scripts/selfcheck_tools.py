@@ -191,6 +191,17 @@ def check_agent_commands(fail):
         fail("E10", f"agent commands: {wrong}")
 
 
+def check_parked(fail):
+    """A candidate is parked with the reason that applies: a human call, no usable size, or a size over 400."""
+    import afk_loop
+    ev = {"evidence": "a.py:1"}
+    build, park = afk_loop.rank([dict(ev, title="call", needs_human="true", size=10), dict(ev, title="vague", size="small"),
+                                 dict(ev, title="big", size=500), dict(ev, title="small", size=40)])
+    got = {c["title"]: why for c, why in park}
+    if [c["title"] for c in build] != ["small"] or "A5" not in got.get("call", "") or "no usable size" not in got.get("vague", "") or "500" not in got.get("big", ""):
+        fail("E10", f"parked reasons: want small built, call A5, vague no size, big 500; got build={[c['title'] for c in build]} park={got}")
+
+
 def check_own_branch(fail):
     """The tamper check leaves live runs' branches to those runs, so runs work side by side, and still watches the
     branch of a run that has ended."""
@@ -358,5 +369,5 @@ def check_metrics(fail):
 
 
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_parked, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
         check(fail)
