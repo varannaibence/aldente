@@ -20,6 +20,7 @@ SNAP_FLAG = re.compile(r"(^|\s)(-u|--update|--updateSnapshot|--update-snapshots|
 RUNNER = re.compile(r"\b(jest|vitest|playwright|pytest|insta|npm|pnpm|yarn|bun|npx|cargo)\b")
 TEST_DIRS = {"tests", "test", "__tests__", "spec", "e2e", "testdata"}
 DOC_EXT = tuple("." + e for e in P.DOC_EXT)
+CI_LINE = re.compile(r"^[ \t]*(?:PASS \S+|GATE \S+ (?:FAIL|WARN|FLAKY|ALLOWED)\b)", re.M)
 
 
 def _out(decision, reason):
@@ -187,6 +188,19 @@ def questions(text):
     return found
 
 
+def _code_diff(files):
+    return any(not f.path.endswith(DOC_EXT) and (f.added or f.removed) for f in files)
+
+
+def missing_ci_line(text, files):
+    if not _code_diff(files) or CI_LINE.search(text or ""):
+        return None
+    return ("STOP-EVIDENCE [R1]: the work tree differs from the base and the reply has no aldente ci result. "
+            "Run `aldente ci` and paste its lines. A pass line looks like `PASS guard` or `PASS selfcheck (2s)`. "
+            "A failure line looks like `GATE ci/test FAIL | WHAT <command> exited 1 | WHERE - | FIX <fix>`. "
+            'A sentence such as "all green" does not count.')
+
+
 def stop(event, root, cfg):
     if event.get("stop_hook_active"):
         return 0
@@ -204,6 +218,7 @@ def stop(event, root, cfg):
             digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
             cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
             if files and not (cache.exists() and cache.read_text() == digest):
+                problems.extend(filter(None, [missing_ci_line(text, files)]))
                 blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
                 problems += [l for l in lines if " FAIL " in l]
                 if not blocked:

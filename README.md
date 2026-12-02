@@ -56,7 +56,7 @@ The installer prints the hook block for `~/.claude/settings.json`. It never edit
 | SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
-| Stop | blocks a turn that ends with a permission question (any language) or a red guard, once per turn |
+| Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from `aldente ci`. A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
 
 Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 

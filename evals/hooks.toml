@@ -270,3 +270,54 @@ expect = "none"
 name = "A5 safety and free-form A4 item"
 text = "Done.\n\nDecision needed (A5:safety): cap the dose at 10 mg/kg? default: yes\nDecision needed (A4:public API): rename field? default: keep"
 expect = "none"
+
+[[stop]]
+name = "code diff and a prose all green"
+text = "Result: VAT rounds per line.\n\nVerified: aldente ci green. All green."
+tree = "code"
+expect = "block"
+reason = "STOP-EVIDENCE"
+
+[[stop]]
+name = "code diff pastes a PASS line"
+text = "Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"
+tree = "code"
+expect = "none"
+
+[[stop]]
+name = "code diff pastes a GATE line"
+text = "Needs you.\n\nGATE ci/test FAIL | WHAT `pytest` exited 1 | WHERE - | FIX fix the assertion"
+tree = "code"
+expect = "none"
+
+[[stop]]
+name = "doc-only diff needs no ci line"
+text = "Updated the readme. All green."
+tree = "doc"
+expect = "none"
+
+[[stop]]
+name = "empty new file needs no ci line"
+text = "Touched an empty file. All green."
+tree = "empty"
+expect = "none"
+
+[[stop]]
+name = "clean tree needs no ci line"
+text = "Nothing changed. All green."
+tree = "clean"
+expect = "none"
+
+[[stop]]
+name = "code and doc together still needs a ci line"
+text = "Updated the parser and the readme. All green."
+tree = "both"
+expect = "block"
+reason = "PASS guard"
+
+[[stop]]
+name = "unchanged code diff already checked in an earlier turn"
+before = ["Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"]
+text = "The rounding lives in vat.py, line 12."
+tree = "code"
+expect = "none"
