@@ -211,8 +211,9 @@ def check_ui_serve_cwd(fail):
     try:
         try:
             ui_audit._rendered(root, {"serve": "pnpm vite"}, ["http://127.0.0.1:9/"], "1440x900")
-        except (RuntimeError, OSError, ValueError):
-            pass
+        except (RuntimeError, OSError, ValueError) as error:
+            if not seen:
+                raise error
         ui_monkey.run(root, {"ui": {"serve": "pnpm vite"}}, ["http://127.0.0.1:9/"], ui_audit.Request(monkey=1, seeds=[1]))
     finally:
         ui_audit.serve = real
