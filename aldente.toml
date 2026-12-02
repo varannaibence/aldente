@@ -10,3 +10,9 @@ ignore = ["evals/*", "scripts/aldente/patterns.py", "scripts/aldente/checks.py",
 
 [docs]
 allowed = ["README.md", "skills/*/SKILL.md", "skills/*/reference.md"]
+
+[[rule]]   # lesson L2: the loop threw away afk scout's exit code and fed its traceback to the scouts
+id = "no-ignored-exit-code"
+ban = '^\s*_, \w+ = sh\('
+paths = ["scripts/aldente/*.py"]
+fix = "keep the exit code and act on it; a command the loop depends on can fail"

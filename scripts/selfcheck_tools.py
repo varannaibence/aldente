@@ -143,6 +143,22 @@ def check_onboard(fail):
         fail("E10", f"aldente onboard: missing {missing}, or its svc/db rule does not catch a new import of svc.api; got {out!r}")
 
 
+def check_lessons_closed(fail):
+    """The pack's own lessons stay closed by checks that can fail: afk scout skips ignored paths (L5), and the
+    pack's no-ignored-exit-code rule catches the line that caused L2."""
+    import afk
+    r, _ = repo([("start", {"docs/a.md": "Billing is seamless now.\n", "evals/x.md": "Billing is seamless now.\n"})])
+    cfg = config.load(r)
+    cfg["paths"]["ignore"] = ["evals/*"]
+    ids = afk.slop_ids(r, cfg)
+    own = rules.load(config.load(PACK))[0]
+    hits = rules.scan_lines(own, "scripts/aldente/afk_loop.py", [(1, '    _, machine = sh(TOOL + ["afk", "scout"], ctx.wt)')])
+    import selfcheck
+    names = [selfcheck.shadows_stdlib(p) for p in ("scripts/aldente/bisect.py", "scripts/aldente/debug_bisect.py", "skills/x/random.py")]
+    if ids != ["Z-seamless"] or [h.rule for h in hits] != ["no-ignored-exit-code"] or names != [True, False, False]:
+        fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed):
         check(fail)
