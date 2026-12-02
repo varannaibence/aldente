@@ -14,6 +14,7 @@ sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import config
 import debug_bisect
 import llm_evals
+import metrics
 import onboard
 import perf
 import release
@@ -159,6 +160,38 @@ def check_lessons_closed(fail):
         fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
 
 
+def check_metrics(fail):
+    r, shas = repo([("base", {"a.py": "x = 1\n"}), ("small", {"a.py": "x = 2\n"})])
+    g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, check=True, capture_output=True, text=True)
+    g("revert", "--no-edit", "HEAD")
+    (r / "b.py").write_text("".join(f"v{i} = {i}\n" for i in range(25)))
+    (r / "package.json").write_text('{"dependencies": {"left-pad": "1"}}\n')
+    g("add", "-A")
+    g("commit", "-qm", "add left-pad and a helper")
+    (r / "c.py").write_text("".join(f"w{i} = {i}\n" for i in range(210)))
+    (r / "package.json").write_text('{"dependencies": {"left-pad": "2"}}\n')
+    g("add", "-A")
+    g("commit", "-qm", "bump left-pad and add c")
+    (r / "a.py").write_text("".join(f"n{i} = {i}\n" for i in range(250)))
+    g("add", "-A")
+    g("commit", "-qm", "rewrite a")
+    (r / "yarn.lock").write_text("".join(f"pkg{i}:\n" for i in range(400)))
+    g("add", "-A")
+    g("commit", "-qm", "lock")
+    (r / "snapshots").mkdir()
+    (r / "snapshots" / "a.json").write_text("".join("1\n" for _ in range(300)))
+    g("add", "-A")
+    g("commit", "-qm", "snaps")
+    g("commit", "--allow-empty", "-qm", "fix: note", "-m", "This reverts commit abcdef0")
+    span = f"{shas[0]}..HEAD"
+    rc, out = captured(metrics.run, r, span)
+    rc0, out0 = captured(metrics.run, r, "HEAD..HEAD")
+    rc1, _ = captured(metrics.run, r, "no-such-rev")
+    want = f"range: {span}\ncommits: 8\nreverts: 2/8\nover 200 lines: 2/8\nmixed dependency and code: 2/8\n"
+    if rc or out != want or rc0 or "commits: 0\nreverts: 0/0\nover 200 lines: 0/0\nmixed dependency and code: 0/0\n" not in out0 or rc1 == 0:
+        fail("E10", f"aldente metrics: want {want!r} and an empty range and a bad range; got {out!r} {out0!r} rc1={rc1}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_metrics, check_lessons_closed):
         check(fail)
