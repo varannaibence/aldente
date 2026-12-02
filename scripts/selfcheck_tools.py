@@ -159,6 +159,86 @@ def check_lessons_closed(fail):
         fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
 
 
+def check_agent_commands(fail):
+    """A project test command does not widen into every tool that shares its first words, and a test_cmd
+    has to name the changed test rather than merely contain its stem inside the runner."""
+    import afk_agents as ag
+    py = {"commands": {"test": "python3 -m pytest -q"}}
+    npm = {"commands": {"test": "pnpm run test"}}
+    unit = {"commands": {"test": "python3 -m unittest -q"}}
+    ok = ag.safe_argv("python3 -m pytest tests/test_cart.py", py)[0]
+    bad = ag.safe_argv("python3 -m http.server", py)[0]
+    bad2 = ag.safe_argv("pnpm run deploy", npm)[0]
+    ok2 = ag.safe_argv("pnpm run test src/a.test.ts", npm)[0]
+    ok3 = ag.safe_argv("python3 -m unittest -q test_add", unit)[0]
+    names = ag.runs_test(["python3", "-m", "unittest", "-q", "test_add"], ["test_add.py"])
+    nodeid = ag.runs_test(["python3", "-m", "unittest", "tests.test_add"], ["tests/test_add.py"])
+    decoy = ag.runs_test(["python3", "-m", "pytest", "other.py"], ["test.py"])
+    if not ok or bad or bad2 or not ok2 or not ok3 or not names or not nodeid or decoy:
+        fail("E10", f"agent commands: pytest/unittest/pnpm-run-test should be allowed and http.server, pnpm run deploy and a pytest command that does not name test.py should not; got ok={ok} bad={bad} bad2={bad2} ok2={ok2} ok3={ok3} names={names} nodeid={nodeid} decoy={decoy}")
+
+
+def check_own_branch(fail):
+    """The tamper check leaves live runs' branches to those runs, so runs work side by side, and still watches the
+    branch of a run that has ended."""
+    import afk
+    r, shas = repo([("base", {"a.txt": "1"}), ("next", {"a.txt": "2"})])
+    g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, text=True, check=True)
+    runs = r / ".git" / "aldente" / "afk"
+    g("worktree", "add", "-q", "-b", "afk/today", str(runs / "wt-afk-today"), shas[0])
+    g("worktree", "add", "-q", "-b", "loop/feat", str(runs / "wt-loop-feat"), shas[0])
+    g("branch", "afk/old", shas[0])
+    g("worktree", "add", "-q", str(Path(tempfile.mkdtemp()) / "review"), "afk/old")
+    watch = afk.finished_runs(r)
+    base = afk.user_state(r, watch)
+    g("update-ref", "refs/heads/afk/today", shas[1])
+    g("update-ref", "refs/heads/loop/feat", shas[1])
+    g("branch", "loop/new", shas[0])
+    side_by_side = afk.user_state(r, watch) == base
+    g("update-ref", "refs/heads/afk/old", shas[1])
+    caught = afk.user_state(r, watch) != base
+    if watch != {"refs/heads/afk/old"} or not side_by_side or not caught:
+        fail("E10", f"tamper check: want this run, a parallel loop and a new loop ignored and the ended afk/old watched; got watch={set(watch)} side_by_side={side_by_side} caught={caught}")
+
+
+def check_afk_size(fail):
+    """The unattended 200-line limit (R2) counts every file but lockfiles, including data in a folder named snapshots."""
+    import types
+    import afk_loop
+    r, _ = repo([("base", {"a.txt": "1"})])
+    (r / "src" / "snapshots").mkdir(parents=True)
+    (r / "src" / "snapshots" / "rules.json").write_text("1\n" * 300)
+    why = afk_loop.verify(types.SimpleNamespace(wt=r, cfg={"paths": {"protected": ["*"]}}), {}, {})
+    if "300 lines" not in str(why):
+        fail("E10", f"afk size limit: want 300 lines under src/snapshots/ counted against R2, got {why}")
+
+
+def check_ui_serve_cwd(fail):
+    """`aldente ui` starts [ui] serve in the repo root, including when the process was launched from a subdirectory."""
+    import ui_audit
+    import ui_monkey
+    root = Path(tempfile.mkdtemp())
+    seen = []
+    real = ui_audit.serve
+
+    def fake(cmd, url, wait=90, cwd=None):
+        seen.append(Path(cwd).resolve() if cwd else cwd)
+        return None
+
+    ui_audit.serve = fake
+    try:
+        try:
+            ui_audit._rendered(root, {"serve": "pnpm vite"}, ["http://127.0.0.1:9/"], "1440x900")
+        except (RuntimeError, OSError, ValueError) as error:
+            if not seen:
+                raise error
+        ui_monkey.run(root, {"ui": {"serve": "pnpm vite"}}, ["http://127.0.0.1:9/"], ui_audit.Request(monkey=1, seeds=[1]))
+    finally:
+        ui_audit.serve = real
+    if seen != [root.resolve(), root.resolve()]:
+        fail("E10", f"ui serve should start in the repo root for audit and monkey, got {seen}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_afk_size, check_ui_serve_cwd):
         check(fail)

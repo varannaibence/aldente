@@ -51,7 +51,7 @@ def root_dir():
 
 def route(root, cfg, base):
     files, _ = gitdiff.collect(root, base)
-    skip = lambda p: P.LOCKFILE.search(p) or "-snapshots/" in p or "__snapshots__/" in p or config.match(p, cfg["paths"].get("ignore", []))
+    skip = lambda p: P.omitted_from_size(p) or config.match(p, cfg["paths"].get("ignore", []))
     counted = [f for f in files if not skip(f.path)]
     lines = sum(len(f.new_lines) + len(f.removed) for f in counted)
     paths = [f.path for f in files]

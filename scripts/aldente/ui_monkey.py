@@ -59,7 +59,7 @@ def run(root, cfg, urls, req):
     vps = ui_audit.parse_viewports(req.viewports or "1440x900")
     seeds = seeds_for(cfg, req)
     try:
-        server = ui_audit.serve((cfg.get("ui") or {})["serve"], urls[0]) if (cfg.get("ui") or {}).get("serve") else None
+        server = ui_audit.serve((cfg.get("ui") or {})["serve"], urls[0], cwd=root) if (cfg.get("ui") or {}).get("serve") else None
         try:
             runs = explore(root, urls, vps, req.monkey, seeds)
         finally:

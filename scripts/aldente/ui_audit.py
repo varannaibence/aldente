@@ -102,7 +102,7 @@ class Request:
 
 
 def _rendered(root, ui, urls, viewports):
-    server = serve(ui["serve"], urls[0]) if ui.get("serve") else None
+    server = serve(ui["serve"], urls[0], cwd=root) if ui.get("serve") else None
     try:
         return collect(root, urls, parse_viewports(viewports or ui.get("viewports", "1440x900,390x844")))
     finally:

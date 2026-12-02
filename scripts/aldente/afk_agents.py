@@ -113,6 +113,14 @@ def choose(cfg, a, cwd, profile=None, qa_on=False):
     return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if qa_on else {}))
 
 
+def _command_prefix(configured):
+    """Longest known runner that prefixes the project test command, else the whole command.
+    `python3 -m pytest -q` allows `python3 -m pytest ...`, not every `python3 -m`.
+    `pnpm run test` is not a known runner, so it stays whole and cannot launch another script."""
+    hits = [r for r in RUNNERS if len(configured) >= len(r) and configured[:len(r)] == r]
+    return max(hits, key=len) if hits else configured
+
+
 def safe_argv(cmd, cfg):
     """An agent-supplied command becomes argv only if it is a plain test-runner call. Returns (argv, reason)."""
     if not isinstance(cmd, str) or not cmd.strip():
@@ -121,10 +129,23 @@ def safe_argv(cmd, cfg):
         return None, "shell syntax is not allowed in an agent command"
     argv = shlex.split(cmd)
     configured = shlex.split(cfg["commands"].get("test", "")) if cfg["commands"].get("test") else []
-    allowed = RUNNERS + ([configured[:2]] if len(configured) >= 2 else [configured] if configured else [])
+    prefix = _command_prefix(configured)
+    allowed = RUNNERS + ([prefix] if prefix else [])
     if not any(argv[:len(r)] == r for r in allowed if r):
         return None, f"`{argv[0]}` is not a test runner the loop may run"
     return argv, ""
+
+
+def runs_test(argv, tests):
+    """True when argv names a changed test file or its module id. A stem that only sits inside the runner
+    (`test` inside `pytest`) does not count."""
+    named = set()
+    for arg in argv:
+        head = arg.split("::", 1)[0]
+        named.update((arg, head, Path(head).name, Path(head).stem))
+        if "/" not in head and "\\" not in head:
+            named.update(head.split("."))
+    return any(t in named or Path(t).name in named or Path(t).stem in named for t in tests)
 
 
 def run_boxed(argv, box, timeout=600):

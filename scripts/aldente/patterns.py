@@ -10,6 +10,17 @@ TS_EXT = {"ts", "tsx", "mts", "cts", "vue", "svelte"}
 DOC_EXT = {"md", "mdx", "txt", "rst", "adoc"}
 NON_DOC = C(r"^(CMakeLists|requirements[\w.-]*|constraints[\w.-]*|robots|humans|ads|app-ads|llms|security)\.txt$|LICEN[CS]E|NOTICE|COPYING", re.I)
 LOCKFILE = C(r"(^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock|Podfile\.lock|pubspec\.lock|[\w.-]+\.lock)$")
+
+
+SNAPSHOT_DIR = C(r"(^|/)(__snapshots__|snapshots|[\w.-]+-snapshots)/")
+
+
+def omitted_from_size(path):
+    """Lockfiles and snapshot baselines (in a __snapshots__, snapshots or *-snapshots folder) do not count toward a
+    change's size for route and G17. A code file is never a baseline, whatever folder it sits in."""
+    return bool(LOCKFILE.search(path) or (SNAPSHOT_DIR.search(path) and path.rsplit(".", 1)[-1] not in CODE_EXT))
+
+
 CONFIG_EXT = {"json", "jsonc", "toml", "cfg", "ini", "yaml", "yml"}
 COMPOSE = C(r"(^|/)(docker-)?compose[\w.-]*\.ya?ml$")
 

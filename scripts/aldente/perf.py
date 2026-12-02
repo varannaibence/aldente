@@ -20,7 +20,8 @@ def measure(root, m):
         r = subprocess.run(m["cmd"], shell=True, cwd=root, capture_output=True, text=True, timeout=1800)
         found = NUMBER.findall(r.stdout)
         if r.returncode or not found:
-            raise ValueError(f"`{m['cmd']}` exited {r.returncode} and printed no number: {(r.stdout + r.stderr).strip()[-160:]}")
+            why = " and ".join(p for p in (f"exited {r.returncode}" if r.returncode else "", "printed no number" if not found else "") if p)
+            raise ValueError(f"`{m['cmd']}` {why}: {(r.stdout + r.stderr).strip()[-160:]}")
         values.append(float(found[-1]))
     return statistics.median(values)
 
