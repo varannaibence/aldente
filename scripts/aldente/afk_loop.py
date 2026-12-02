@@ -54,6 +54,7 @@ class Ctx:
     scratch: Path = field(default_factory=lambda: Path(tempfile.mkdtemp(prefix="aldente-afk-")).resolve())
     profiles: dict = field(default_factory=dict)
     qa: dict = field(default_factory=dict)
+    watch: frozenset = frozenset()
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -65,14 +66,9 @@ class Ctx:
         return (data if rc == 0 and not moved else None), out
 
 
-def user_state(root, own=""):
-    refs = [r for r in gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines() if not own or not r.startswith(f"refs/heads/{own} ")]
-    return gitdiff.git(root, "status", "--porcelain=v1") + "\n".join(refs)
-
-
 def after_agent(ctx):
     """Returns a reason when the agent moved HEAD or the branch (and undoes it). Raises Tampered for the person's checkout."""
-    if user_state(ctx.root, ctx.branch) != ctx.snapshot:
+    if afk.user_state(ctx.root, ctx.watch) != ctx.snapshot:
         raise Tampered("an agent changed the person's checkout or refs")
     head = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
     on = gitdiff.git(ctx.wt, "symbolic-ref", "-q", "HEAD", check=False).strip()
@@ -338,7 +334,8 @@ def start(root, cfg, a, body, name=None):
     try:
         branch, wt = new_branch(root, d, stem)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
-        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, user_state(root, branch), time.time() + a.hours * 3600)
+        watch = afk.finished_runs(root)
+        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
         with qa.sealed(hold):

@@ -179,20 +179,26 @@ def check_agent_commands(fail):
 
 
 def check_own_branch(fail):
-    """The tamper check ignores this run's branch and nothing else, so another afk or loop branch cannot be rewritten."""
-    import afk_loop
+    """The tamper check leaves live runs' branches to those runs, so runs work side by side, and still watches the
+    branch of a run that has ended."""
+    import afk
     r, shas = repo([("base", {"a.txt": "1"}), ("next", {"a.txt": "2"})])
     g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, text=True, check=True)
-    g("branch", "afk/today", shas[0])
-    g("branch", "afk/other", shas[0])
-    g("branch", "loop/feat", shas[0])
-    base = afk_loop.user_state(r, "afk/today")
+    runs = r / ".git" / "aldente" / "afk"
+    g("worktree", "add", "-q", "-b", "afk/today", str(runs / "wt-afk-today"), shas[0])
+    g("worktree", "add", "-q", "-b", "loop/feat", str(runs / "wt-loop-feat"), shas[0])
+    g("branch", "afk/old", shas[0])
+    g("worktree", "add", "-q", str(Path(tempfile.mkdtemp()) / "review"), "afk/old")
+    watch = afk.finished_runs(r)
+    base = afk.user_state(r, watch)
     g("update-ref", "refs/heads/afk/today", shas[1])
-    after_own = afk_loop.user_state(r, "afk/today")
-    g("update-ref", "refs/heads/afk/other", shas[1])
-    after_other = afk_loop.user_state(r, "afk/today")
-    if after_own != base or after_other == base or "refs/heads/afk/today" in base or "refs/heads/loop/feat" not in base:
-        fail("E10", "tamper check should ignore only afk/today and still see afk/other and loop/feat")
+    g("update-ref", "refs/heads/loop/feat", shas[1])
+    g("branch", "loop/new", shas[0])
+    side_by_side = afk.user_state(r, watch) == base
+    g("update-ref", "refs/heads/afk/old", shas[1])
+    caught = afk.user_state(r, watch) != base
+    if watch != {"refs/heads/afk/old"} or not side_by_side or not caught:
+        fail("E10", f"tamper check: want this run, a parallel loop and a new loop ignored and the ended afk/old watched; got watch={set(watch)} side_by_side={side_by_side} caught={caught}")
 
 
 def check_ui_serve_cwd(fail):
