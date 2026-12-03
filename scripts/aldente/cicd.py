@@ -65,14 +65,14 @@ def run_blocks(job_lines):
 
 def parse(path):
     lines = path.read_text(errors="replace").splitlines()
-    wf, job, in_jobs = Workflow(str(path), lines), None, False
+    wf, job, in_jobs, step = Workflow(str(path), lines), None, False, 0
     for n, line in enumerate(lines, 1):
         if line.strip() and indent(line) == 0:
-            in_jobs = line.startswith("jobs:")
-            job = None
+            in_jobs, job, step = line.startswith("jobs:"), None, 0
             continue
         m = KEY.match(line)
-        if in_jobs and m and len(m.group(1)) == 2 and not line.lstrip().startswith("-"):
+        step = step or (in_jobs and m and indent(line))
+        if in_jobs and m and indent(line) == step and not line.lstrip().startswith("-"):
             job = Job(m.group(2), n)
             wf.jobs.append(job)
         elif job:
@@ -95,11 +95,12 @@ def block(job, name):
 
 def matrix_size(job):
     """Values per matrix key multiplied; include/exclude rows are ignored."""
-    base, lines = block(job, "matrix")
+    _, lines = block(job, "matrix")
+    child = next((indent(l) for l in lines if l.strip()), 0)
     counts, key = {}, None
     for line in lines:
         m = KEY.match(line)
-        if m and indent(line) == base + 2 and not line.lstrip().startswith("-"):
+        if m and indent(line) == child and not line.lstrip().startswith("-"):
             key, inline = m.group(2), m.group(3)
             counts[key] = len([v for v in inline.strip("[]").split(",") if v.strip()]) if inline.startswith("[") else 0
         elif key and line.lstrip().startswith("- "):
@@ -157,9 +158,14 @@ def c_injection(wf, _):
     return out
 
 
+def prints_only(cmd):
+    """Every line is a bare echo; one that writes to a file or a pipe ($GITHUB_OUTPUT, tee) does work."""
+    return bool(cmd) and all((c == "echo" or c.startswith(("echo ", "echo\t", 'echo"'))) and not re.search(r"[>|]", c) for c in cmd.splitlines())
+
+
 def c_echo(wf, _):
     return [warn("echo-only", wf, n, f"a step that only prints: {cmd.splitlines()[0][:60]}", "delete it; the log already shows each step")
-            for j in wf.jobs for n, cmd in j.runs if cmd and all(c.startswith(("echo ", "echo\t", 'echo"')) or c == "echo" for c in cmd.splitlines())]
+            for j in wf.jobs for n, cmd in j.runs if prints_only(cmd)]
 
 
 def c_matrix(wf, _):
