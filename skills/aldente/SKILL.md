@@ -35,10 +35,9 @@ description: Core working rules for any coding task in any language. Decide and 
 | a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
 | the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
 | the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
-| writing or refactoring functions, or a quality gate in aldente ci | aldente-quality |
+| writing or refactoring functions, a quality gate in aldente ci, tech debt, or the same edit in 5 or more places | aldente-maintain |
 | the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
 | something fails, crashes or regressed and the cause is unknown | aldente-debug |
-| the same edit is needed in 5 or more places, or old occurrences of a rule need cleaning up | aldente-codemod |
 | code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
 | auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
 | a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
@@ -65,7 +64,7 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 1. **Spec** (product owner). Write 1 to 7 acceptance criteria, each one observable outcome in one line ("GET /invoices?unpaid=1 returns only unpaid invoices"). Add `Assumed:` lines for each ambiguity you resolved. They live in the reply or PR body, never in a file.
 2. **Prove** (QA who distrusts the author). Write the test that encodes each criterion at the lowest level that can see it, and watch it fail for the right reason before you change source. For a bug, reproduce it first.
-3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-quality).
+3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-maintain).
 4. **Review** (stranger paid per real bug). Run nonna.
 5. **UI** (impatient user on a cheap phone). Run aldente-ui-tester.
 6. **Done**. Apply R1.
@@ -87,7 +86,7 @@ When the person invokes aldente with no task, or asks what to do or how to combi
 | a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
 | several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
 | a bug | aldente-debug (`aldente bisect`), then the B playbook |
-| a mistake that keeps coming back | `aldente lesson add`, a `[[rule]]`, then aldente-codemod for the old occurrences |
+| a mistake that keeps coming back | `aldente lesson add`, a `[[rule]]`, then aldente-maintain codemods the old occurrences |
 | overnight | aldente-onboard once, `aldente qa new` and `aldente qa run`, then `aldente afk run` (aldente-afk) |
 | before a release | aldente-security, aldente-perf, aldente-evals when it calls a model, then aldente-release |
 | understand the code | aldente-map, then capisci |

@@ -33,12 +33,12 @@ REQUIREMENTS = {
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
 STOP = set("a an and the or of to in on for with when use is are be by as it its any that this from at into each your you not".split())
-PREFIX2 = "LP|DB|CM|EV|SC|PF|OB|RL|OW|TM"   # two-letter rule prefixes, once the single letters ran out
+PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM"   # two-letter rule prefixes, once the single letters ran out
 RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality",
-          "aldente-loop", "aldente-debug", "aldente-codemod", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
+LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
+          "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]

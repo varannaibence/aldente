@@ -32,10 +32,9 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
 | `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings), a QA agent tests web apps in the running app against a pre-agreed definition of done and hidden scenarios, and each small commit is kept or rolled back |
-| `aldente-quality` | function length, nesting, params, branches and duplication; blocks only what a change adds or worsens |
+| `aldente-maintain` | `/aldente-maintain`: maintainability. Blocks only the length, nesting, params, branches and duplication a change adds; picks refactors by hotspot (over the limits and changed often); one edit in many files by ast-grep, jscodeshift or libcst in small green batches |
 | `aldente-loop` | `aldente loop "<feature>"`: a planner splits one feature into steps, each built, checked, QA'd and reviewed on its own `loop/<slug>` branch and worktree; several loops run side by side |
 | `aldente-debug` | root cause before code: repro, hypothesis log, one change at a time, `aldente bisect` for regressions |
-| `aldente-codemod` | the same edit in many places by ast-grep, jscodeshift or libcst, in small green batches |
 | `aldente-evals` | LLM features: golden cases, deterministic checks, a judge trusted only after it agrees with human labels (`aldente eval`) |
 | `aldente-security` | threat model, authorization matrix tests, safe-by-construction APIs, `aldente security` (gitleaks, osv-scanner, semgrep) |
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
@@ -152,10 +151,9 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | O | aldente-arena | competing designs, blind judging |
 | J | aldente-nitpick | exhaustive audit |
 | Q | aldente-afk | unattended runs |
-| F | aldente-quality | the code quality ratchet |
+| F | aldente-maintain | maintainability: the quality ratchet, hotspots, codemods |
 | LP | aldente-loop | feature loops |
 | DB | aldente-debug | root-cause debugging |
-| CM | aldente-codemod | mechanical changes at scale |
 | EV | aldente-evals | LLM feature evaluation |
 | SC | aldente-security | security |
 | PF | aldente-perf | performance budgets |
