@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -16,6 +17,17 @@ mode = os.environ.get("FAKE_MODE", "pass")
 
 def reply(obj):
     print("```json\n" + json.dumps(obj) + "\n```")
+
+
+def overlap():
+    """For selfcheck: write down how many scouts are running at this moment."""
+    d = os.environ.get("FAKE_SCOUT_DIR")
+    if d:
+        me = Path(d) / f"run-{os.getpid()}"
+        me.touch()
+        time.sleep(1)
+        (Path(d) / f"seen-{os.getpid()}").write_text(str(len(list(Path(d).glob("run-*")))))
+        me.unlink()
 
 
 def build():
@@ -88,6 +100,7 @@ PLANS = {
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
+    overlap()
     reply({"candidates": [
         {"title": "add() subtracts instead of adding", "kind": "bug", "evidence": "calc.py:2 returns a - b", "value": 5, "risk": 1, "size": 6},
         {"title": "rename the product", "kind": "copy", "evidence": "README.md:1", "value": 3, "risk": 1, "size": 2, "needs_human": True},

@@ -44,6 +44,26 @@ def parked_because(cand):
     return f"estimated {size} changed lines, over 400 (Q5)" if size > 400 else None
 
 
+def as_int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def rank(cands):
+    seen, build, park = set(), [], []
+    for c in cands:
+        c = {k: (v if k in ("needs_human",) else str(v) if k in ("title", "evidence", "kind") else v) for k, v in c.items()}
+        key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
+        if key not in seen and c.get("evidence"):
+            seen.add(key)
+            why = parked_because(c)
+            park.append((c, why)) if why else build.append(c)
+    build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
+    return build, park
+
+
 def ledger(root, date=None):
     d = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "afk"
     d.mkdir(parents=True, exist_ok=True)

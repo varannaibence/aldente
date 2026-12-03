@@ -178,10 +178,10 @@ def check_ci_record(fail):
 
 def check_parked(fail):
     """A candidate is parked with the reason that applies: a human call, no usable size, or a size over 400."""
-    import afk_loop
+    import afk
     ev = {"evidence": "a.py:1"}
-    build, park = afk_loop.rank([dict(ev, title="call", needs_human="true", size=10), dict(ev, title="vague", size="small"),
-                                 dict(ev, title="big", size=500), dict(ev, title="small", size=40)])
+    build, park = afk.rank([dict(ev, title="call", needs_human="true", size=10), dict(ev, title="vague", size="small"),
+                            dict(ev, title="big", size=500), dict(ev, title="small", size=40)])
     got = {c["title"]: why for c, why in park}
     if [c["title"] for c in build] != ["small"] or "A5" not in got.get("call", "") or "no usable size" not in got.get("vague", "") or "500" not in got.get("big", ""):
         fail("E10", f"parked reasons: want small built, call A5, vague no size, big 500; got build={[c['title'] for c in build]} park={got}")

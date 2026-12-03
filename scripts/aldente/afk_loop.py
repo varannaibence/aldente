@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -102,23 +103,22 @@ def drop_worktree(ctx, box):
     gitdiff.git(ctx.wt, "worktree", "remove", "--force", str(box), check=False)
 
 
-def as_int(value, default):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def scout(ctx):
-    """Returns (buildable, [(parked, why)]) candidates. Raises SystemExit when no scout gave a usable answer."""
+    """Returns (buildable, [(parked, why)]) candidates. Raises SystemExit when no scout gave a usable answer.
+    The lenses run at once: one after another, four real scouts took most of an hour before anything was built."""
     rc, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
     if rc:
         raise SystemExit("aldente afk scout failed: " + (machine.strip().splitlines() or ["no output"])[-1][:200])
-    found, answered, errors = [], 0, []
-    for i, lens in enumerate(LENSES):
+
+    def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
-        data, out = agent(ctx, cmd, BRIEFS["scout"].format(lens=lens, machine=machine[-4000:]), ctx.wt)
-        moved = after_agent(ctx)
+        return agent(ctx, cmd, BRIEFS["scout"].format(lens=LENSES[i], machine=machine[-4000:]), ctx.wt)
+
+    with ThreadPoolExecutor(len(LENSES)) as pool:
+        replies = list(pool.map(ask, range(len(LENSES))))
+    moved = after_agent(ctx)
+    found, answered, errors = [], 0, []
+    for lens, (data, out) in zip(LENSES, replies):
         if data is None or not isinstance(data.get("candidates"), list) or moved:
             errors.append(moved or (out.strip().splitlines() or ["no output"])[-1][:160])
             continue
@@ -126,26 +126,13 @@ def scout(ctx):
         found += [dict(c, lens=lens) for c in data["candidates"] if isinstance(c, dict)]
     if not answered:
         raise SystemExit("no scout gave a usable answer: " + "; ".join(errors[:2]))
-    return rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
-
-
-def rank(cands):
-    seen, build, park = set(), [], []
-    for c in cands:
-        c = {k: (v if k in ("needs_human",) else str(v) if k in ("title", "evidence", "kind") else v) for k, v in c.items()}
-        key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
-        if key not in seen and c.get("evidence"):
-            seen.add(key)
-            why = afk.parked_because(c)
-            park.append((c, why)) if why else build.append(c)
-    build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
-    return build, park
+    return afk.rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
 
 
 def changed(ctx):
     gitdiff.git(ctx.wt, "add", "-A")
     rows = [r.split("\t") for r in gitdiff.git(ctx.wt, "diff", "--cached", "--numstat", "HEAD").splitlines() if r.count("\t") == 2]
-    return [(as_int(a, 0) + as_int(d, 0), p) for a, d, p in rows]
+    return [(afk.as_int(a, 0) + afk.as_int(d, 0), p) for a, d, p in rows]
 
 
 def verify(ctx, cand, built):
