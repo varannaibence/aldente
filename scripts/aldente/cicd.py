@@ -1,7 +1,9 @@
 """`aldente cicd`: audit GitHub Actions workflows for slop and holes (aldente-cicd).
 Line-based on purpose: stdlib has no YAML parser, and every check here needs only indentation and keys."""
+import json
 import re
 from dataclasses import dataclass, field
+from math import prod
 from pathlib import Path
 
 import patterns as P
@@ -10,7 +12,10 @@ KEY = re.compile(r"^(\s*)(?:- )?([\w.-]+):\s*(.*?)\s*$")
 USES = re.compile(r"^\s*(?:- )?uses:\s*['\"]?([^\s'\"#]+)")
 RUN = re.compile(r"^(\s*)(?:- )?run:\s*(.*?)\s*$")
 SHA = re.compile(r"@[0-9a-f]{40}$")
+SCRIPT = re.compile(r"\b(npm|pnpm) run ([\w:.-]+)|\byarn ([\w:.-]+)|\bmake ([\w.-]+)")
+YARN_BUILTIN = {"install", "add", "remove", "upgrade", "dlx", "exec", "run", "config", "cache", "workspace", "workspaces", "why", "info", "init", "set", "node", "npm", "pack", "publish", "version"}
 EVENT_IN_RUN = re.compile(r"\$\{\{\s*github\.(event\.(issue|pull_request|comment|review|head_commit|discussion)\.|head_ref)")
+MATRIX_MAX, PR_JOBS_MAX = 6, 8
 PR_TRIGGER = r"(^|[\s\[,])pull_request(?=\s*[:,\]]|\s*$)"
 
 
@@ -75,6 +80,32 @@ def parse(path):
     return wf
 
 
+def block(job, name):
+    """The lines nested under a job's first `name:` key, and that key's indent."""
+    for i, (_, line) in enumerate(job.text):
+        m = KEY.match(line)
+        if m and m.group(2) == name:
+            rest = [l for _, l in job.text[i + 1:]]
+            end = next((k for k, l in enumerate(rest) if l.strip() and indent(l) <= indent(line)), len(rest))
+            return indent(line), rest[:end]
+    return 0, []
+
+
+def matrix_size(job):
+    """Values per matrix key multiplied; include/exclude rows are ignored."""
+    base, lines = block(job, "matrix")
+    counts, key = {}, None
+    for line in lines:
+        m = KEY.match(line)
+        if m and indent(line) == base + 2 and not line.lstrip().startswith("-"):
+            key, inline = m.group(2), m.group(3)
+            counts[key] = len([v for v in inline.strip("[]").split(",") if v.strip()]) if inline.startswith("[") else 0
+        elif key and line.lstrip().startswith("- "):
+            counts[key] += 1
+    sizes = [c for k, c in counts.items() if k not in ("include", "exclude") and c]
+    return prod(sizes) if sizes else 1
+
+
 def gate(sev):
     def finding(check, wf, line, what, fix):
         return f"GATE cicd/{check} {sev} | WHAT {what} | WHERE {wf.path}:{line} | FIX {fix} | NOT adding a step that hides the problem"
@@ -124,7 +155,55 @@ def c_injection(wf, _):
     return out
 
 
-PER_WORKFLOW = [c_permissions, c_pinned, c_timeout, c_concurrency, c_escapes, c_injection]
+def c_echo(wf, _):
+    return [warn("echo-only", wf, n, f"a step that only prints: {cmd.splitlines()[0][:60]}", "delete it; the log already shows each step")
+            for j in wf.jobs for n, cmd in j.runs if cmd and all(c.startswith(("echo ", "echo\t", 'echo"')) or c == "echo" for c in cmd.splitlines())]
+
+
+def c_matrix(wf, _):
+    return [warn("matrix", wf, j.line, f"job {j.name} fans out to {s} jobs per run", "test the versions you ship (engines, requires-python); run the full matrix nightly")
+            for j in wf.jobs if (s := matrix_size(j)) > MATRIX_MAX]
+
+
+def known_scripts(root):
+    """package.json script names and Makefile targets; None where the file is missing."""
+    pkg, mk = Path(root) / "package.json", Path(root) / "Makefile"
+    scripts = set(json.loads(pkg.read_text()).get("scripts") or {}) if pkg.exists() else None
+    targets = set(re.findall(r"^([\w.-]+):", mk.read_text(), re.M)) if mk.exists() else None
+    return scripts, targets
+
+
+def unknown_script(m, scripts, targets):
+    name, have = (m.group(4), targets) if m.group(4) else (m.group(2) or m.group(3), scripts)
+    if have is None or name.startswith("-") or (m.group(3) and name in YARN_BUILTIN):
+        return False
+    return name not in have
+
+
+def c_scripts(wf, root):
+    scripts, targets = known_scripts(root)
+    return [fail("no-such-script", wf, n, f"`{m.group(0)}` runs a script this repo does not have", "call a script that exists, or delete the step")
+            for j in wf.jobs for n, cmd in j.runs for m in SCRIPT.finditer(cmd) if unknown_script(m, scripts, targets)]
+
+
+PER_WORKFLOW = [c_permissions, c_pinned, c_timeout, c_concurrency, c_escapes, c_injection, c_echo, c_matrix, c_scripts]
+
+
+def across(wfs):
+    """Checks over all PR workflows: how many jobs every PR starts, and commands run in more than one of them."""
+    pr = [(wf, j) for wf in wfs if wf.has(PR_TRIGGER) for j in wf.jobs]
+    total = sum(matrix_size(j) for _, j in pr)
+    out = [warn("pr-jobs", pr[0][0], 1, f"{total} jobs start on every PR", "one job that runs `aldente ci` covers lint, typecheck and test; keep heavy stages path-filtered")] if total > PR_JOBS_MAX else []
+    seen = {}
+    for wf, j in pr:
+        for n, cmd in j.runs:
+            if cmd and not cmd.startswith(("npm ci", "pnpm install", "yarn install", "pip install", "uv sync")):
+                seen.setdefault(cmd, []).append((wf, j, n))
+    for cmd, where in seen.items():
+        if len({(w.path, j.name) for w, j, _ in where}) > 1:
+            wf, j, n = where[-1]
+            out.append(warn("duplicate", wf, n, f"`{cmd.splitlines()[0][:50]}` runs in {len(where)} jobs", "run it once, in the job that gates the merge"))
+    return out
 
 
 def audit(root):
@@ -132,7 +211,7 @@ def audit(root):
     wfs = [parse(p) for p in files]
     for wf in wfs:
         wf.path = str(Path(wf.path).relative_to(root))
-    return [f for wf in wfs for check in PER_WORKFLOW for f in check(wf, root)], len(wfs)
+    return [f for wf in wfs for check in PER_WORKFLOW for f in check(wf, root)] + across(wfs), len(wfs)
 
 
 def run(root):
