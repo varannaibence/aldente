@@ -1,7 +1,5 @@
 """Lint the aldente pack and run its fixtures. Usage: python3 scripts/selfcheck.py [--installed DIR ...] [--require-ui] [--regen-ui]"""
-import contextlib
 import fnmatch
-import io
 import json
 import os
 import re
