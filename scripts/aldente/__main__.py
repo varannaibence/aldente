@@ -9,6 +9,7 @@ if sys.version_info < (3, 11):
 
 import checks
 import ci
+import cicd
 import patterns as P
 import afk
 import afk_loop
@@ -182,6 +183,8 @@ COMMANDS = {
                  BASE + [("--require", {"action": "store_true", "help": "a missing scanner fails instead of skipping"})]),
     "perf": ("each [perf.<name>] metric against its budget and the recorded baseline", lambda a, r, c, b: perf.run(r, c, a.record),
              [("--record", {"action": "store_true", "help": "write the current values as the baseline (human)"})]),
+    "cicd": ("audit GitHub Actions workflows for slop and holes, or --print a lean one for this repo", lambda a, r, c, b: cicd.run(r, a.print),
+             [("--print", {"action": "store_true", "help": "print a lean ci.yml for this repo instead"})]),
     "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r, c), []),
     "own": ("is the owner brief (.aldente/owner.toml) backed by evidence, so the repo can be handed over; lists the gaps",
             lambda a, r, c, b: owner.run(r), []),

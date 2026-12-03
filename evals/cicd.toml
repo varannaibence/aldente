@@ -1,0 +1,287 @@
+# aldente cicd cases: the files of a repo, and the exact checks that must fire on them.
+# Every check fires in some case, and a lean workflow stays quiet.
+
+[[case]]
+name = "lean workflow stays quiet"
+expect = []
+[case.files]
+"package.json" = '{"scripts": {"test": "node --test"}}'
+".github/workflows/ci.yml" = '''
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions: {}
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    strategy:
+      matrix:
+        node: [20, 22]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { persist-credentials: false }
+      - run: yarn install --immutable
+      - run: npm run --silent test
+      - run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: |
+          npm run test
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+'''
+".github/workflows/nightly.yml" = '''
+on:
+  schedule:
+    - cron: "0 3 * * *"
+permissions: {}
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: npm run test
+'''
+
+[[case]]
+name = "agent slop: no permissions, moving tags, no timeout, no concurrency"
+expect = ["concurrency", "permissions", "pinned", "timeout"]
+[case.files]
+".github/workflows/ci.yml" = '''
+name: CI
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make
+'''
+
+[[case]]
+name = "write-all token"
+expect = ["permissions"]
+[case.files]
+".github/workflows/release.yml" = '''
+on:
+  push:
+    tags: ["v*"]
+permissions: write-all
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: ./release.sh
+'''
+
+[[case]]
+name = "escape hatches let red steps pass"
+expect = ["escape"]
+[case.files]
+".github/workflows/ci.yml" = '''
+on: push
+permissions: {}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - run: ./lint.sh || true
+'''
+
+[[case]]
+name = "issue title pasted into a shell"
+expect = ["injection"]
+[case.files]
+".github/workflows/triage.yml" = '''
+on: issues
+permissions: {}
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          ./label.sh "${{ github.event.issue.title }}"
+'''
+
+[[case]]
+name = "pull_request_target checks out the PR head"
+expect = ["injection"]
+[case.files]
+".github/workflows/preview.yml" = '''
+on: pull_request_target
+permissions: {}
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { ref: "${{ github.event.pull_request.head.sha }}" }
+      - run: ./build.sh
+'''
+
+[[case]]
+name = "a step that only prints"
+expect = ["echo-only"]
+[case.files]
+".github/workflows/ci.yml" = '''
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          echo "Running tests..."
+          echo "::group::tests"
+      - run: ./test.sh
+'''
+
+[[case]]
+name = "matrix of every version and OS on each push"
+expect = ["matrix"]
+[case.files]
+".github/workflows/ci.yml" = '''
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+        python: ["3.10", "3.11", "3.12"]
+    steps:
+      - run: ./test.sh
+'''
+
+[[case]]
+name = "scripts that do not exist"
+expect = ["no-such-script"]
+[case.files]
+"package.json" = '{"scripts": {"test": "jest"}}'
+"Makefile" = "test:\n\tpytest\n"
+".github/workflows/ci.yml" = '''
+on: push
+permissions: {}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: yarn install --immutable
+      - run: npm run test && npm run lint:ci
+      - run: make -C . test e2e
+'''
+
+[[case]]
+name = "nine jobs on every PR"
+expect = ["pr-jobs"]
+[case.files]
+".github/workflows/ci.yml" = '''
+on: pull_request
+permissions: {}
+concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - run: ./test.sh ${{ matrix.shard }}
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: npm ci
+      - run: ./lint.sh
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: npm ci
+      - run: ./types.sh
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: ./audit.sh
+'''
+
+[[case]]
+name = "the same test command in two PR workflows; nightly may repeat it"
+expect = ["duplicate"]
+[case.files]
+".github/workflows/ci.yml" = '''
+on: pull_request
+permissions: {}
+concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: npm ci
+      - run: npm test
+'''
+".github/workflows/unit.yml" = '''
+on: pull_request
+permissions: {}
+concurrency: { group: unit-${{ github.ref }}, cancel-in-progress: true }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: npm ci
+      - run: npm test
+'''
+".github/workflows/nightly.yml" = '''
+on:
+  schedule:
+    - cron: "0 3 * * *"
+permissions: {}
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: npm test
+'''
+
+[[case]]
+name = "four-space indentation is read the same"
+expect = ["matrix", "timeout"]
+[case.files]
+".github/workflows/build.yml" = '''
+on:
+    push:
+permissions: {}
+jobs:
+    build:
+        runs-on: ${{ matrix.os }}
+        strategy:
+            matrix:
+                os: [ubuntu-latest, macos-latest, windows-latest]
+                node: [20, 22, 24]
+        steps:
+            - run: ./build.sh
+'''

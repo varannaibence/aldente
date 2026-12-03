@@ -49,43 +49,6 @@ Not by default: Pact (only multi-team services), deterministic simulation (only 
 - Runtime: validate at every trust boundary and use only the validated value. Keep O(1) invariants on in production as a log line plus a metric; run O(n) walks in debug and test builds. Fail CI when the test environment disables assertions (`python -O`, missing `-ea`).
 - Deploy: build once, promote by digest, smoke the deployed artifact (`/healthz`, version equals commit SHA, one real journey), roll back on failure. A monitor query that returns nothing is a failure, not a pass.
 
-## CI template (GitHub Actions)
-
-Run `pinact run` after writing it to replace every tag with a full SHA.
-
-```yaml
-name: ci
-on:
-  pull_request:
-  push: { branches: [main] }
-  merge_group:
-  schedule: [{ cron: "17 3 * * *" }]
-permissions: {}
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions: { contents: read }
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - uses: actions/checkout@v6
-        with: { repository: <owner>/aldente, ref: <pinned tag>, path: .aldente, persist-credentials: false }
-      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || 'origin/main' }}
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v6
-        with: { name: reports, path: reports/, retention-days: 7, if-no-files-found: ignore }
-```
-
-The pack is checked out at a pinned tag and never copied into the repo, so an agent working in the repo cannot edit the referee. Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection; a label is not protection, because the agent's own token can add it.
-
-Banned in gating steps: `continue-on-error`, `if: always()` (use `!cancelled()` for uploads only), `|| true`, `set +e`, runner retries, wall-clock thresholds on shared runners.
-
 ## Red CI, step by step
 
 1. `gh pr checks <pr>` or `gh run list --branch <b> --limit 5`, then `gh run view <id> --log-failed | grep -E '^GATE |::error'`.

@@ -23,19 +23,19 @@ ALLOWED_FILES = [
 REQUIREMENTS = {
     "autonomy": ["A1", "A3", "A6", "N1"], "no overengineering": ["S2", "S4", "G13"], "no sacred code": ["P1", "P2", "P4", "G11"],
     "no comment bloat": ["C1", "C2", "G9"], "human explanations": ["H1", "H4", "H5"], "no doc sprawl": ["D1", "G8"],
-    "extensible design": ["M2", "M5", "M12"], "honest CI": ["V1", "V5", "V6", "V11", "G3", "G5"], "domain expert": ["E1", "E4", "E6"],
+    "extensible design": ["M2", "M5", "M12"], "honest CI": ["V1", "V5", "V6", "CD1", "CD6", "G3", "G5"], "domain expert": ["E1", "E4", "E6"],
     "low-effort UX": ["U1", "U2", "U3"], "factory stages": ["R1", "W1", "W4"], "UI as a human": ["I1", "I5", "I10"],
-    "tests, formal, runtime, CI authoring": ["V1", "V5", "V11", "V12"], "skills actually used": ["N7"], "mistakes become checks": ["P9"],
+    "tests, formal, runtime, CI authoring": ["V1", "V5", "CD1", "CD5"], "skills actually used": ["N7"], "mistakes become checks": ["P9"],
     "UI and UX measured on the rendered page": ["Y2", "Y10", "Y12"],
 }
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
 STOP = set("a an and the or of to in on for with when use is are be by as it its any that this from at into each your you not".split())
-PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM"   # two-letter rule prefixes
+PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM|CD"   # two-letter rule prefixes
 RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
+LEAVES = {"aldente-cicd", "aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
           "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
@@ -349,6 +349,7 @@ def main():
     h = cases.run_hook_cases(fail)
     sl = run_slop_cases()
     rl = cases.check_rules(fail)
+    cd = cases.check_cicd(fail)
     cases.check_lessons(fail)
     cases.check_monkey(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1")
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
@@ -367,7 +368,7 @@ def main():
         installed(sys.argv[sys.argv.index("--installed") + 1:] or ["~/.claude/skills", "~/.agents/skills", "~/.codex/skills"], skills)
     for line in errors + warnings:
         print(line)
-    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {rl} rule cases, {ui} ui pages, {len(errors)} errors, {len(warnings)} warnings")
+    print(f"{'FAIL' if errors else 'PASS'} selfcheck: {len(skills)} skills, {g} guard cases, {h} hook cases, {sl} slop cases, {rl} rule cases, {cd} cicd cases, {ui} ui pages, {len(errors)} errors, {len(warnings)} warnings")
     return 1 if errors else 0
 
 

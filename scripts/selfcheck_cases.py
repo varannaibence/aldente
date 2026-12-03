@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 import ci
+import cicd
 import config
 import gitdiff
 import hooks
@@ -351,3 +353,28 @@ def check_afk_loop(fail):
         problems += afk_leaks(__import__("types").SimpleNamespace(r=r, g=g, store=store, canary=canary, branch=branch, ledger=ledger))
         if problems:
             fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
+
+
+def check_cicd(fail):
+    """Each evals/cicd.toml case fires exactly its checks, every check fires somewhere, and the printed template only lacks pins."""
+    def audit(files):
+        with tempfile.TemporaryDirectory() as d:
+            for rel, text in files.items():
+                (Path(d) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / rel).write_text(text)
+            return sorted({line.split()[1].split("/")[1] for line in cicd.audit(d)[0]})
+    data = tomllib.loads((PACK / "evals" / "cicd.toml").read_text()).get("case", [])
+    fired = set()
+    for c in data:
+        got = audit(c["files"])
+        fired |= set(got)
+        if got != sorted(c["expect"]):
+            fail("E9", f"cicd case '{c['name']}': want {sorted(c['expect'])}, got {got}")
+    for name in set(re.findall(r'(?:fail|warn)\("([\w-]+)"', (PACK / "scripts" / "aldente" / "cicd.py").read_text())) - fired:
+        fail("L11", f"cicd check {name} has no case in evals/cicd.toml where it fires")
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "package.json").write_text('{"scripts": {}}')
+        printed = audit({"package.json": "{}", ".github/workflows/ci.yml": cicd.template(d)})
+    if printed != ["pinned"]:
+        fail("E9", f"aldente cicd --print writes a workflow its own audit flags beyond pins: {printed}")
+    return len(data)

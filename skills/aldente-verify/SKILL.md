@@ -1,11 +1,11 @@
 ---
 name: aldente-verify
-description: Pick and write the few tests and checks that catch real bugs (property, contract, migration, fuzz, formal, runtime), write CI that runs them, and fix red checks at the root without gaming them. Use when writing or changing tests, CI config or hooks, or when any test, typecheck, lint, guard or CI job fails.
+description: Pick and write the few tests and checks that catch real bugs (property, contract, migration, fuzz, formal, runtime), and fix red checks at the root without gaming them. Use when writing or changing tests or hooks, or when any test, typecheck, lint, guard or CI job fails.
 ---
 
 # aldente-verify
 
-`reference.md` next to this file holds the signal-to-check table, the CI template, and the formal and runtime rules. Read it when you add a check or write CI.
+`reference.md` next to this file holds the signal-to-check table, the formal and runtime rules, and the red CI steps. Read it when you add a check or CI goes red. Writing CI itself is aldente-cicd.
 
 ## Rules
 
@@ -19,8 +19,6 @@ description: Pick and write the few tests and checks that catch real bugs (prope
 - V8 Decide with evidence whether the code or the expectation is wrong. The expectation is wrong only when it asserts behavior the spec or the user does not want. Then change the expected value, never the matcher, and add `Proof:` (P5).
 - V9 Forbidden; `aldente guard` blocks it: skip or only markers (G1), suppressions and swallowed errors (G2), weakened asserts (G3), deleted tests (G4), retries, lower thresholds, `continue-on-error`, `|| true` (G5), test-mode branches (G6), mocking the subject (G7), protected paths without `Justification:` (G10), `--no-verify`, unread snapshot updates.
 - V10 A flaky test is a bug. A test that passes only on rerun is red. Find the nondeterminism (time, order, shared state, network) and remove it. Never add retries or sleeps.
-- V11 CI has one entry point, `aldente ci`, that runs the same way locally and in CI, fail-fast: guard, quality, project rules, lint, typecheck, unit, then the optional stages. One required status check. Scoping to the diff is a speed-up on PRs; `main`, the merge queue and nightly run the full scope. Every skipped stage prints a visible `SKIP` line.
-- V12 CI files hold least privilege and pinned inputs. GitHub: `permissions: {}` with per-job grants, `persist-credentials: false`, `uses:` pinned to a full SHA, event data only through `env:`, no `pull_request_target` with PR code; lint with actionlint and zizmor. GitLab and others: images and includes pinned by digest, protected variables, no untrusted interpolation into `script:`.
 
 ## Don't
 

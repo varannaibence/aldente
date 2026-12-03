@@ -4,7 +4,7 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Twenty-five skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+Twenty-six skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
@@ -20,7 +20,8 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente` | the core rules and the size-routed stages |
 | `aldente-design` | seams, types, registries, API contracts a weaker agent extends safely |
 | `aldente-product` | domain-expert depth; the system decides so the user does less |
-| `aldente-verify` | tests, formal and runtime checks, CI, red-check fixing |
+| `aldente-verify` | tests, formal and runtime checks, red-check fixing |
+| `aldente-cicd` | lean CI/CD from one `aldente ci` job, and cutting bloated pipelines down |
 | `aldente-ui-tester` | drive the UI like a person in a real browser |
 | `aldente-map` | what the codebase does, which part does what, what is broken |
 | `nonna` | independent review by a fresh agent, repro required (she tastes your sauce and tells the truth) |
@@ -127,6 +128,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
 | `aldente own` | checks `.aldente/owner.toml`, the owner brief: lists each gap (empty, a guess, evidence that does not resolve), or says the repo is ready to hand over |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
+| `aldente cicd [--print]` | audits GitHub Actions workflows for escape hatches, injection, moving tags, echo-only steps, oversized matrices and repeated jobs, or prints a lean `ci.yml` |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
@@ -140,7 +142,8 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | N A S P C D R | aldente | non-negotiables, autonomy, scope, proof and rewrites, comments, docs, done |
 | M | aldente-design | seams, types, registries, API contracts |
 | E U | aldente-product | domain expert, low-effort UX |
-| V | aldente-verify | tests, able-to-fail, CI, red checks |
+| V | aldente-verify | tests, able-to-fail, red checks |
+| CD | aldente-cicd | CI/CD entry point, privileges, pins, escape hatches, deploys |
 | I | aldente-ui-tester | UI as a human, journeys, accessibility |
 | W | nonna | independent adversarial review |
 | H | capisci | answers, visuals, the final report |

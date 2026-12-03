@@ -10,7 +10,8 @@ from config import match
 
 UI_FILES = ["*.tsx", "*.jsx", "*.vue", "*.svelte", "*.astro", "*.html", "*.htm", "*.css", "*.scss", "*.sass", "*.less"]
 COPY_FILES = ["*.md", "*.mdx", "locales/*", "locale/*", "i18n/*", "*.po", "*.strings", "*.xliff", "*.arb"]
-CI_FILES = [".github/workflows/*", ".gitlab-ci.yml", ".circleci/*", "Jenkinsfile", ".husky/*", ".githooks/*"]
+CI_FILES = [".github/workflows/*", ".gitlab-ci.yml", ".circleci/*", "Jenkinsfile"]
+HOOK_FILES = [".husky/*", ".githooks/*"]
 COMMAND = re.compile(r"<command-name>/?([\w:.-]+)</command-name>")
 ROW = re.compile(r"^\| (.+?) \| ([\w-]+) \|$", re.M)
 
@@ -19,7 +20,8 @@ def rules(cfg):
     """(skill, globs, why) in load order; [skills.require] in aldente.toml adds project rules."""
     base = [
         ("aldente", ["*"], "every edit in a repo runs under the aldente router"),
-        ("aldente-verify", cfg["paths"]["tests"] + CI_FILES, "it is a test, CI or hook file"),
+        ("aldente-verify", cfg["paths"]["tests"] + HOOK_FILES, "it is a test or hook file"),
+        ("aldente-cicd", CI_FILES, "it is a CI/CD file"),
         ("aldente-unslop-ui", UI_FILES, "it is a UI file"),
         ("aldente-unslop-text", COPY_FILES, "it is copy, docs or a locale file"),
     ]
@@ -92,7 +94,7 @@ def prompt_context(event, root, cfg, router_md):
     have = loaded(event.get("transcript_path"))
     rows = [(sig, s) for sig, s in ROW.findall(Path(router_md).read_text().split("## Startup")[-1].split("\n## ")[0]) if s != "Read" and s not in have and installed(s, dirs)]
     head = ("aldente skill gate: Edit and Write are denied in this repo until the aldente skill is loaded with the Skill tool; "
-            "UI, test or CI, and copy files also need aldente-unslop-ui, aldente-verify and aldente-unslop-text.") if "aldente" not in have else \
+            "UI, test, CI and copy files also need aldente-unslop-ui, aldente-verify, aldente-cicd and aldente-unslop-text.") if "aldente" not in have else \
         f"aldente skills loaded this session: {', '.join(sorted(have)) or 'none'}."
     table = "\n".join(f"- {s}: {sig}" for sig, s in rows)
     head += "\nA correction from the person is logged with `aldente lesson add \"<what went wrong>\"` and closed by a check, not a note (P9)."
