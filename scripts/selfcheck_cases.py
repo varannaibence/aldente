@@ -314,6 +314,22 @@ def afk_leaks(run):
     return [what for what, bad in checks.items() if bad]
 
 
+BUGFIX = json.loads((PACK / "data" / "goals.json").read_text())["bugfix"]["lenses"]
+
+
+def scout_problems(out, scouts):
+    """The pass run's scouts: they ran at once, the hung one was cut at a third of --timeout, and --goal bugfix reached them."""
+    seen = [int(p.read_text()) for p in scouts.glob("seen-*")]
+    lenses = [p.read_text() for p in scouts.glob("lens-*")]
+    checks = {
+        f"the scouts ran one at a time (most at once: {seen})": max(seen, default=0) < 2,
+        "a hung scout was not cut at a third of --timeout": "killed after 20s" not in out.stderr,
+        f"--goal bugfix did not reach the scouts as its lenses and goal line: {lenses}":
+            len(lenses) != 3 or not all(t.endswith("\ngoal") and t.split(".\n")[0] in BUGFIX for t in lenses),
+    }
+    return [what for what, bad in checks.items() if bad]
+
+
 def check_afk_loop(fail):
     """Drive `aldente afk run` end to end with a fake agent through every AFK_MODES case."""
     import os
@@ -324,16 +340,14 @@ def check_afk_loop(fail):
     for mode, want_commits, want, meaning in AFK_MODES:
         r, g, store = afk_fixture(mode, mode in QA_MODES)
         canary, scouts = Path(tempfile.mkdtemp()) / "canary", Path(tempfile.mkdtemp())
-        env = dict(os.environ, **({"FAKE_SCOUT_DIR": str(scouts)} if mode == "pass" else {}), FAKE_MODE=mode, FAKE_CANARY=str(canary), ALDENTE_SCENARIOS=str(store), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--qa", fake, "--rounds", "0", "--hours", "0.2", "--timeout", "60"],
+        env = dict(os.environ, **({"FAKE_SCOUT_DIR": str(scouts), "FAKE_HANG_LENS": BUGFIX[3]} if mode == "pass" else {}), FAKE_MODE=mode, FAKE_CANARY=str(canary), ALDENTE_SCENARIOS=str(store), GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        out = subprocess.run(tool + ["afk", "run", "--builder", fake, "--scout", fake, "--reviewer", fake, "--qa", fake, "--rounds", "0", "--hours", "0.2", "--timeout", "60"] + (["--goal", "bugfix"] if mode == "pass" else []),
                              cwd=r, capture_output=True, text=True, env=env, timeout=600)
         branch = next((l.split("branch ")[1].split(" ")[0] for l in out.stdout.splitlines() if "branch afk/" in l), None)
         commits = int(g("rev-list", "--count", f"main..{branch}").stdout.strip() or -1) if branch else -1
         ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
         problems = [] if commits == want_commits and f'"status": "{want}"' in ledger else [f"want {want_commits} commit(s) and '{want}', got {commits}"]
-        seen = [int(p.read_text()) for p in scouts.glob("seen-*")]
-        problems += [f"the scouts ran one at a time (most at once: {seen})"] if mode == "pass" and max(seen, default=0) < 2 else []
-        problems += ["a hung scout was not cut at a third of --timeout"] if mode == "pass" and "killed after 20s" not in out.stderr else []
+        problems += scout_problems(out, scouts) if mode == "pass" else []
         problems += afk_leaks(__import__("types").SimpleNamespace(r=r, g=g, store=store, canary=canary, branch=branch, ledger=ledger))
         if problems:
             fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")

@@ -21,7 +21,9 @@ from config import match
 PACK = Path(__file__).resolve().parents[2]
 TOOL = [sys.executable, str(PACK / "scripts" / "aldente")]
 MANIFESTS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "requirements.txt")
+GOAL_ARG = ("--goal", {"help": f"what the run aims at: {', '.join(g for g in afk.GOALS if g != 'any')}, or your own words"})
 ARGS = [
+    GOAL_ARG,
     ("--hours", {"type": float, "default": 2.0}),
     ("--max-commits", {"type": int, "default": 10}),
     ("--rounds", {"type": int, "default": 2, "help": "fix attempts per candidate after a failed check or review"}),
@@ -31,8 +33,6 @@ ARGS = [
     ("--qa", {"help": "QA agent command that drives the running app with playwright-cli"}),
     ("--timeout", {"type": int, "default": 1800, "help": "seconds per agent call (never past the deadline)"}),
 ]
-LENSES = ["bugs a user would hit, with a failing input", "red, flaky or missing tests for recent changes",
-          "quality hotspots from the scout output (nesting, length, duplication)", "AI-sounding copy and UI slop, referenced TODOs, dead code"]
 SCOUT_SHARE = 3  # a scout only reads, so it gets a third of --timeout: one hung scout held a real round for 30 minutes
 BRIEFS = json.loads((PACK / "data" / "afk-briefs.json").read_text())
 
@@ -57,6 +57,8 @@ class Ctx:
     profiles: dict = field(default_factory=dict)
     qa: dict = field(default_factory=dict)
     watch: frozenset = frozenset()
+    goal: str = ""
+    lenses: list = field(default_factory=list)
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -113,15 +115,15 @@ def scout(ctx):
 
     def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
-        brief = BRIEFS["scout"].format(lens=LENSES[i], machine=machine[-4000:])
+        brief = BRIEFS["scout"].format(goal=ctx.goal, lens=ctx.lenses[i], machine=machine[-4000:])
         data, out, rc = ag.call(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
         return (data if rc == 0 else None), out
 
-    with ThreadPoolExecutor(len(LENSES)) as pool:
-        replies = list(pool.map(ask, range(len(LENSES))))
+    with ThreadPoolExecutor(len(ctx.lenses)) as pool:
+        replies = list(pool.map(ask, range(len(ctx.lenses))))
     moved = after_agent(ctx)
     found, answered, errors = [], 0, []
-    for lens, (data, out) in zip(LENSES, replies):
+    for lens, (data, out) in zip(ctx.lenses, replies):
         if data is None or not isinstance(data.get("candidates"), list) or moved:
             errors.append(moved or (out.strip().splitlines() or ["no output"])[-1][:160])
             continue
@@ -234,7 +236,7 @@ def commit(ctx, cand, built):
 def build_once(ctx, cand, feedback, checks):
     """One builder round. Returns (built dict, failure or None)."""
     done = "\n".join(f"- {c['check']}" for c in checks) or "(no web app configured: aldente ci and review decide)"
-    brief = BRIEFS["builder"].format(candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
+    brief = BRIEFS["builder"].format(goal=ctx.goal, candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
     built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:
@@ -331,6 +333,7 @@ def start(root, cfg, a, body, name=None):
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         watch = afk.finished_runs(root)
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)
+        ctx.goal, ctx.lenses = afk.goal(a.goal)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
         with qa.sealed(hold):

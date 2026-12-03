@@ -116,10 +116,10 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
 | `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
-| `aldente afk run [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed |
+| `aldente afk run [--goal bugfix] [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed. `--goal`: `ui`, `feature`, `bugfix`, `optimization`, `maintainability`, `security`, `tests`, or own words |
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
-| `aldente loop "<feature>" [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
+| `aldente loop "<feature>" [--goal ui] [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
 | `aldente bisect "<failing command>" [--good rev] [--with new_test.py]` | the first commit where it fails, in a throwaway worktree |
 | `aldente changelog [--since tag]` | commits since the last tag by kind, and the next semver version |
 | `aldente eval <suite.jsonl> [--record]` | LLM golden cases: checks, calibrated judge, no case that passed may fail |

@@ -15,6 +15,15 @@ STATUSES = ("kept", "reverted", "parked", "dropped")
 TODO_REF = re.compile(r"\b(TODO|FIXME)\s*\((#\d+|[A-Z][A-Z0-9]+-\d+)\)")
 RUN_REFS = ("refs/heads/afk/", "refs/heads/loop/")
 RUN_WT = "aldente-wt-"
+GOALS = json.loads((Path(__file__).resolve().parents[2] / "data" / "goals.json").read_text())
+
+
+def goal(name):
+    """(the brief line, the four scout lenses) for a preset in data/goals.json, or for the person's own words."""
+    preset = GOALS.get(str(name or "any").strip().lower())
+    says = preset["says"] if preset else str(name).strip()
+    line = f"Goal of this run: {says}. Leave out anything that does not serve it.\n" if says else ""
+    return line, (preset or GOALS["any"])["lenses"]
 
 
 def finished_runs(root):

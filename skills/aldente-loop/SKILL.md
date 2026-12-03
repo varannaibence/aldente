@@ -7,6 +7,8 @@ description: Build one whole feature without supervision. A planner splits it in
 
 `aldente loop "<feature>"` runs one feature end to end on `loop/<slug>`, in its own worktree (a temp folder named `aldente-wt-*`, since Claude Code edits nothing under `.git`) and its own lock. A fresh planner (read-only) splits the feature into at most 8 steps with acceptance checks.
 
+`--goal` (the presets of `aldente afk run`, or own words) tells the planner and builder what the feature serves, for example `--goal ui`.
+
 Every step then goes through the afk machinery: builder, size and path limits, `aldente ci`, red-green for bug and feature steps, the QA agent on a web app, and independent review. The ledger and `aldente afk report` show every step.
 
 ## Rules

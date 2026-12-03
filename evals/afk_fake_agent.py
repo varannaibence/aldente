@@ -103,8 +103,10 @@ PLANS = {
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
-    if os.environ.get("FAKE_SCOUT_DIR") and "AI-sounding" in brief:
+    if os.environ.get("FAKE_HANG_LENS", "\0") in brief:
         time.sleep(600)  # one scout hangs; the round must not wait the whole --timeout for it
+    if os.environ.get("FAKE_SCOUT_DIR"):  # which lens and goal line this scout was given
+        (Path(os.environ["FAKE_SCOUT_DIR"]) / f"lens-{os.getpid()}").write_text(brief.split("Lens: ", 1)[1].split("\n", 1)[0] + ("\ngoal" if "Goal of this run:" in brief else ""))
     overlap()
     reply({"candidates": [
         {"title": "add() subtracts instead of adding", "kind": "bug", "evidence": "calc.py:2 returns a - b", "value": 5, "risk": 1, "size": 6},

@@ -18,6 +18,7 @@ ARGS = [
     ("--reviewer", {"action": "append", "help": "read-only reviewer agent command (repeatable)"}),
     ("--qa", {"help": "QA agent command for a web app"}),
     ("--timeout", {"type": int, "default": 1800, "help": "seconds per agent call (never past the deadline)"}),
+    L.GOAL_ARG,
 ]
 
 
@@ -40,7 +41,7 @@ def steps(data, feature, limit):
 def plan(ctx, feature):
     """A fresh read-only planner splits the feature. Raises SystemExit when it gives no usable plan."""
     files = "\n".join(gitdiff.git(ctx.wt, "ls-files").splitlines()[:300])
-    brief = L.BRIEFS["planner"].format(feature=feature, files=files)
+    brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files)
     data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt)
     moved = L.after_agent(ctx)
     found = [] if moved else steps(data, feature, ctx.a.max_steps)

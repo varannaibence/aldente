@@ -77,3 +77,19 @@ def check_agent_interrupt(fail):
     if alive:
         os.kill(pid, signal.SIGKILL)
         fail("E10", "an interrupted afk call left its agent running")
+
+
+def check_goals(fail):
+    """Every --goal preset says what it aims at and gives the four scouts a lens each; the planner, scout and builder
+    briefs carry the goal line, and the person's own words pass through as the goal."""
+    import json
+    import afk
+    for name, g in afk.GOALS.items():
+        if not (isinstance(g.get("says"), str) and len(g.get("lenses") or []) == 4 and all(isinstance(l, str) and l for l in g["lenses"])):
+            fail("E6", f"data/goals.json '{name}': needs says and exactly 4 lenses")
+    briefs = json.loads((PACK / "data" / "afk-briefs.json").read_text())
+    for role in ("scout", "planner", "builder"):
+        if "{goal}" not in briefs[role]:
+            fail("E6", f"data/afk-briefs.json '{role}' has no {{goal}} line")
+    if afk.goal("Hungarian copy")[0] != "Goal of this run: Hungarian copy. Leave out anything that does not serve it.\n" or afk.goal(None)[0]:
+        fail("E6", "afk.goal: own words must become the goal line, and no goal must add no line")
