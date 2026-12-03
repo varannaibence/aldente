@@ -14,15 +14,16 @@ import slop
 STATUSES = ("kept", "reverted", "parked", "dropped")
 TODO_REF = re.compile(r"\b(TODO|FIXME)\s*\((#\d+|[A-Z][A-Z0-9]+-\d+)\)")
 RUN_REFS = ("refs/heads/afk/", "refs/heads/loop/")
+RUN_WT = "aldente-wt-"
 
 
 def finished_runs(root):
-    """afk/ and loop/ branches that no live run has checked out in .git/aldente/afk/: runs that ended and wait for the
+    """afk/ and loop/ branches that no live run has checked out in an aldente-wt-* folder: runs that ended and wait for the
     person. A live run's branch is left to that run, which resets it after any agent call that moved it, so runs can
     work side by side."""
     # ponytail: once a parallel run ends, its branch is not watched by runs that were already going; sandbox-exec covers that on macOS
     blocks = [b.splitlines() for b in gitdiff.git(root, "worktree", "list", "--porcelain").split("\n\n")]
-    live = {line[len("branch "):] for b in blocks if b and "/aldente/afk/wt-" in b[0] for line in b if line.startswith("branch ")}
+    live = {line[len("branch "):] for b in blocks if b and "/" + RUN_WT in b[0] for line in b if line.startswith("branch ")}
     refs = gitdiff.git(root, "for-each-ref", "--format=%(refname)").split()
     return frozenset(r for r in refs if r.startswith(RUN_REFS) and r not in live)
 

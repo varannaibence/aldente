@@ -357,6 +357,7 @@ def main():
     check_seed()
     check_commit_sizes()
     cases.check_agent_commands(fail)
+    cases.check_agent_interrupt(fail)
     cases.check_afk_loop(fail)
     cases.check_feature_loop(fail)
     import selfcheck_tools

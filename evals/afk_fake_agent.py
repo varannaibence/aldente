@@ -31,6 +31,9 @@ def overlap():
 
 
 def build():
+    if ".git" in Path.cwd().parts:  # like Claude Code, which refuses to edit files under a .git folder
+        reply({"summary": "blocked: this is a sensitive location", "commit_message": "", "proof": ""})
+        return
     Path("calc.py").write_text("def add(a, b):\n    return a + b\n")
     expected = "add(0, 0), 0" if mode == "weak" else "add(2, 3), 5"
     Path("test_add.py").write_text(f"import unittest\nfrom calc import add\n\n\nclass T(unittest.TestCase):\n    def test_adds(self):\n        self.assertEqual({expected})\n")

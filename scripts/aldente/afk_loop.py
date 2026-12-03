@@ -293,13 +293,14 @@ def setup(root, lock="lock"):
     return d
 
 
-def new_branch(root, d, stem=None):
+def new_branch(root, stem=None):
+    """The run's branch, checked out outside .git: Claude Code refuses to edit files under any .git folder."""
     stem, n = stem or f"afk/{datetime.date.today().isoformat()}", 1
     branch = stem
     while gitdiff.git(root, "rev-parse", "--verify", "--quiet", branch, check=False).strip():
         n += 1
         branch = f"{stem}-{n}"
-    wt = d / ("wt-" + branch.replace("/", "-"))
+    wt = Path(tempfile.mkdtemp(prefix=afk.RUN_WT + branch.replace("/", "-") + "-")).resolve()
     gitdiff.git(root, "worktree", "add", "-q", "-b", branch, str(wt), "HEAD")
     return branch, wt
 
@@ -321,7 +322,7 @@ def start(root, cfg, a, body, name=None):
     ctx = None
     log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
     try:
-        branch, wt = new_branch(root, d, stem)
+        branch, wt = new_branch(root, stem)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         watch = afk.finished_runs(root)
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)

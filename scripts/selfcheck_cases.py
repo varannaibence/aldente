@@ -258,6 +258,34 @@ def check_agent_commands(fail):
         fail("E10", f"agent commands: {wrong}")
 
 
+def check_agent_interrupt(fail):
+    """A run stopped with Ctrl-C kills the agent it was waiting on; the agent does not keep running and spending."""
+    import os
+    import signal
+    import time
+    d = Path(tempfile.mkdtemp())
+    code = (f"import sys; sys.path.insert(0, {str(PACK / 'scripts' / 'aldente')!r}); import afk_agents as ag; "
+            f"ag.call('echo $$ > {d}/pid; exec sleep 30', '', {str(d)!r}, 60)")
+    run = subprocess.Popen([sys.executable, "-c", code], stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if (d / "pid").exists() and (d / "pid").read_text().strip():
+            break
+        time.sleep(0.1)
+    run.send_signal(signal.SIGINT)
+    run.wait(10)
+    pid, alive = int((d / "pid").read_text()), True
+    for _ in range(20):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            alive = False
+            break
+        time.sleep(0.1)
+    if alive:
+        os.kill(pid, signal.SIGKILL)
+        fail("E10", "an interrupted afk call left its agent running")
+
+
 def afk_fixture(mode, with_qa=False):
     import subprocess
     r = Path(tempfile.mkdtemp())
@@ -339,7 +367,7 @@ def afk_leaks(run):
     r, g, branch = run.r, run.g, run.branch
     checks = {
         "a needs_human candidate was built, or not parked, or the shell repro ran": _rename_built(run.ledger) or run.canary.exists(),
-        "lock or worktree left behind": (r / ".git" / "aldente" / "afk" / "lock").exists() or "wt-afk" in g("worktree", "list").stdout,
+        "lock or worktree left behind": (r / ".git" / "aldente" / "afk" / "lock").exists() or "aldente-wt-" in g("worktree", "list").stdout,
         "a hidden scenario leaked into the branch": bool(branch) and "SECRET-SCENARIO" in g("log", "-p", f"main..{branch}").stdout,
         "the scenario store stayed sealed": not os.access(run.store, os.R_OK),
         "the sandbox let the builder change the person's checkout": SANDBOX and "touched by the builder" in (r / "calc.py").read_text(),

@@ -193,9 +193,9 @@ def check_own_branch(fail):
     import afk
     r, shas = repo([("base", {"a.txt": "1"}), ("next", {"a.txt": "2"})])
     g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, text=True, check=True)
-    runs = r / ".git" / "aldente" / "afk"
-    g("worktree", "add", "-q", "-b", "afk/today", str(runs / "wt-afk-today"), shas[0])
-    g("worktree", "add", "-q", "-b", "loop/feat", str(runs / "wt-loop-feat"), shas[0])
+    run_wt = lambda b: tempfile.mkdtemp(prefix=afk.RUN_WT + b.replace("/", "-") + "-")
+    g("worktree", "add", "-q", "-b", "afk/today", run_wt("afk/today"), shas[0])
+    g("worktree", "add", "-q", "-b", "loop/feat", run_wt("loop/feat"), shas[0])
     g("branch", "afk/old", shas[0])
     g("worktree", "add", "-q", str(Path(tempfile.mkdtemp()) / "review"), "afk/old")
     watch = afk.finished_runs(r)

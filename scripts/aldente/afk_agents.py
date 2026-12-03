@@ -53,6 +53,7 @@ def call(cmd, prompt, cwd, timeout, profile=None):
     line = cmd.replace("{prompt_file}", shlex.quote(f.name))
     if profile:
         line = f"sandbox-exec -p {shlex.quote(profile)} /bin/sh -c {shlex.quote(line)}"
+    p = None
     try:
         p = subprocess.Popen(line, shell=True, cwd=cwd, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
@@ -63,6 +64,8 @@ def call(cmd, prompt, cwd, timeout, profile=None):
             os.killpg(p.pid, signal.SIGKILL)
             out, rc = (p.communicate()[0] or "") + f"\n[killed after {timeout:.0f}s]", 124
     finally:
+        if p and p.poll() is None:  # interrupted: the agent must not outlive the run
+            os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
     return parse(out), out, rc
 
