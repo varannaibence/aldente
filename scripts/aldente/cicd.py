@@ -1,0 +1,144 @@
+"""`aldente cicd`: audit GitHub Actions workflows for slop and holes (aldente-cicd).
+Line-based on purpose: stdlib has no YAML parser, and every check here needs only indentation and keys."""
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import patterns as P
+
+KEY = re.compile(r"^(\s*)(?:- )?([\w.-]+):\s*(.*?)\s*$")
+USES = re.compile(r"^\s*(?:- )?uses:\s*['\"]?([^\s'\"#]+)")
+RUN = re.compile(r"^(\s*)(?:- )?run:\s*(.*?)\s*$")
+SHA = re.compile(r"@[0-9a-f]{40}$")
+EVENT_IN_RUN = re.compile(r"\$\{\{\s*github\.(event\.(issue|pull_request|comment|review|head_commit|discussion)\.|head_ref)")
+PR_TRIGGER = r"(^|[\s\[,])pull_request(?=\s*[:,\]]|\s*$)"
+
+
+@dataclass
+class Job:
+    name: str
+    line: int
+    text: list = field(default_factory=list)  # (line number, raw line)
+    runs: list = field(default_factory=list)  # (line number, command text)
+
+
+@dataclass
+class Workflow:
+    path: str
+    lines: list
+    jobs: list = field(default_factory=list)
+
+    def has(self, pattern):
+        return next((n for n, l in enumerate(self.lines, 1) if re.search(pattern, l)), 0)
+
+
+def indent(line):
+    return len(line) - len(line.lstrip())
+
+
+def run_blocks(job_lines):
+    """Each run: step's command, a block scalar (run: |) joined into one text."""
+    out, i = [], 0
+    while i < len(job_lines):
+        n, line = job_lines[i]
+        i += 1
+        m = RUN.match(line)
+        if not m:
+            continue
+        if m.group(2) not in ("|", ">", "|-", ">-"):
+            out.append((n, m.group(2)))
+            continue
+        body, key_col = [], line.index("run:")
+        while i < len(job_lines) and (not job_lines[i][1].strip() or indent(job_lines[i][1]) > key_col):
+            body.append(job_lines[i][1].strip())
+            i += 1
+        out.append((n, "\n".join(b for b in body if b)))
+    return out
+
+
+def parse(path):
+    lines = path.read_text(errors="replace").splitlines()
+    wf, job, in_jobs = Workflow(str(path), lines), None, False
+    for n, line in enumerate(lines, 1):
+        if line.strip() and indent(line) == 0:
+            in_jobs = line.startswith("jobs:")
+            job = None
+            continue
+        m = KEY.match(line)
+        if in_jobs and m and len(m.group(1)) == 2 and not line.lstrip().startswith("-"):
+            job = Job(m.group(2), n)
+            wf.jobs.append(job)
+        elif job:
+            job.text.append((n, line))
+    for j in wf.jobs:
+        j.runs = run_blocks(j.text)
+    return wf
+
+
+def gate(sev):
+    def finding(check, wf, line, what, fix):
+        return f"GATE cicd/{check} {sev} | WHAT {what} | WHERE {wf.path}:{line} | FIX {fix} | NOT adding a step that hides the problem"
+    return finding
+
+
+fail, warn = gate("FAIL"), gate("WARN")
+
+
+def c_permissions(wf, _):
+    bad = wf.has(r"permissions:\s*write-all")
+    if bad:
+        return [fail("permissions", wf, bad, "permissions: write-all", "permissions: {} at the top, per-job grants such as { contents: read }")]
+    if not wf.has(r"^permissions:"):
+        return [fail("permissions", wf, 1, "no top-level permissions: the default token may write to the repo", "add permissions: {} and grant each job only what it uses")]
+    return []
+
+
+def c_pinned(wf, _):
+    return [fail("pinned", wf, n, f"uses: {m.group(1)} is a moving tag", "pinact run, which pins every uses: to a full commit SHA")
+            for n, l in enumerate(wf.lines, 1) if (m := USES.match(l)) and not m.group(1).startswith(("./", "docker://")) and not SHA.search(m.group(1))]
+
+
+def c_timeout(wf, _):
+    return [warn("timeout", wf, j.line, f"job {j.name} has no timeout-minutes (the default is 6 hours)", "timeout-minutes: about twice its usual run")
+            for j in wf.jobs if not any("timeout-minutes:" in l for _, l in j.text)]
+
+
+def c_concurrency(wf, _):
+    if wf.has(PR_TRIGGER) and not wf.has(r"^concurrency:"):
+        return [warn("concurrency", wf, 1, "every push to a PR starts another full run while the old one keeps going",
+                        "concurrency: { group: <workflow>-${{ github.ref }}, cancel-in-progress: true } on PR workflows, never on deploys")]
+    return []
+
+
+def c_escapes(wf, _):
+    return [fail("escape", wf, n, f"{m.group(0).strip()[:60]} lets a failing step pass", "remove it and fix what fails; an upload after a failure uses if: ${{ !cancelled() }}")
+            for n, l in enumerate(wf.lines, 1) for rx in (P.LOOSEN, P.OR_TRUE) if (m := rx.search(l))]
+
+
+def c_injection(wf, _):
+    out = [fail("injection", wf, n, "event text is pasted into a shell command", "pass it through env: and quote the variable")
+           for j in wf.jobs for n, cmd in j.runs if EVENT_IN_RUN.search(cmd)]
+    if wf.has(r"pull_request_target") and wf.has(r"github\.event\.pull_request\.head\.(sha|ref)"):
+        out.append(fail("injection", wf, wf.has(r"github\.event\.pull_request\.head"), "pull_request_target checks out the PR's code with a write token",
+                           "use pull_request for PR code; keep pull_request_target for labels and comments only"))
+    return out
+
+
+PER_WORKFLOW = [c_permissions, c_pinned, c_timeout, c_concurrency, c_escapes, c_injection]
+
+
+def audit(root):
+    files = sorted(p for p in (Path(root) / ".github" / "workflows").glob("*.y*ml"))
+    wfs = [parse(p) for p in files]
+    for wf in wfs:
+        wf.path = str(Path(wf.path).relative_to(root))
+    return [f for wf in wfs for check in PER_WORKFLOW for f in check(wf, root)], len(wfs)
+
+
+def run(root):
+    lines, n = audit(root)
+    for line in lines:
+        print(line)
+    fails = sum(" FAIL " in l for l in lines)
+    print(f"{'FAIL' if fails else 'PASS'} cicd: {n} workflow(s), {fails} blocking, {len(lines) - fails} advisory")
+    return 1 if fails else 0
