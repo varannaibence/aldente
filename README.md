@@ -4,7 +4,7 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Sixteen skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+Twenty-five skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
