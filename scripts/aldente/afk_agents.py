@@ -68,7 +68,9 @@ def call(cmd, prompt, cwd, timeout, profile=None):
 
 
 def parse(out):
-    for block in reversed(JSON_BLOCK.findall(out or "")):
+    """The last fenced JSON object in an agent reply, or the whole reply when it is one bare object: a model
+    sometimes drops the fence, and that must not lose a verdict."""
+    for block in reversed(JSON_BLOCK.findall(out or "") or [(out or "").strip()]):
         try:
             data = json.loads(block)
         except ValueError:

@@ -356,6 +356,7 @@ def main():
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
+    cases.check_agent_commands(fail)
     cases.check_afk_loop(fail)
     cases.check_feature_loop(fail)
     import selfcheck_tools
