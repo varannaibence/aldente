@@ -226,10 +226,10 @@ def tree_problems(root, cfg, text):
         cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
         if not files or (cache.exists() and cache.read_text() == digest):
             return []
-        problems = list(filter(None, [missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))]))
+        evidence = missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))
         blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
-        problems += [l for l in lines if " FAIL " in l]
-        if not blocked:
+        problems = ([evidence] if evidence else []) + [l for l in lines if " FAIL " in l]
+        if not blocked and not evidence:  # a tree whose ci was never shown is not green, so the next turn checks it again
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(digest)
         return problems

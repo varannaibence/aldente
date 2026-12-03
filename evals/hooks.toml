@@ -318,6 +318,14 @@ expect = "block"
 reason = "PASS guard"
 
 [[stop]]
+name = "a turn blocked for missing ci evidence does not mark the tree checked"
+before = ["Result: VAT rounds per line.\n\nVerified: aldente ci green."]
+text = "The rounding lives in vat.py, line 12."
+tree = "code"
+expect = "block"
+reason = "STOP-EVIDENCE"
+
+[[stop]]
 name = "unchanged code diff already checked in an earlier turn"
 ci = true
 before = ["Result: VAT rounds per line.\n\nPASS guard\nPASS selfcheck (2s)"]
