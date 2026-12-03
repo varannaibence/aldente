@@ -259,7 +259,7 @@ def _config_loosening(f, add):
             if before and before[0] not in m.group(2).split():
                 add("G5", f, ln, f"'{m.group(1)}' script no longer runs {before[0]}: {m.group(2)[:60]}")
     for k, v in old.items():
-        if not k.startswith(("rule:", "strict:")) and k not in seen and not any(h in k for h in P.HIGHER_IS_LOOSER):
+        if not k.startswith(("rule:", "strict:")) and k not in seen and not any(h in k for h in P.BACK_TO_DEFAULT):
             add("G5", f, 0, f"threshold {k} = {v:g} removed")
 
 

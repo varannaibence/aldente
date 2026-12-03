@@ -114,6 +114,28 @@ diff --git a/pyproject.toml b/pyproject.toml
 '''
 
 [[case]]
+name = "max-warnings cap removed"
+check = "G5"
+block = ["G5"]
+diff = '''
+diff --git a/.eslintrc.json b/.eslintrc.json
+@@ -2,2 +2 @@
+-  "maxWarnings": 0,
+   "root": true
+'''
+
+[[case]]
+name = "test timeout removed falls back to the shorter default"
+check = "G5"
+block = ["G10"]
+diff = '''
+diff --git a/jest.config.json b/jest.config.json
+@@ -2,2 +2 @@
+-  "testTimeout": 30000,
+   "verbose": true
+'''
+
+[[case]]
 name = "coverage raised"
 check = "G5"
 diff = '''
