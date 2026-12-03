@@ -363,6 +363,27 @@ def check_metrics(fail):
         fail("E10", f"aldente metrics: want {want!r} and an empty range and a bad range; got {out!r} {out0!r} rc1={rc1}")
 
 
+def check_owner(fail):
+    """aldente own passes a brief only when every section says something sure and each evidence item resolves."""
+    import owner
+    r, shas = repo([("base", {"cli.py": "def main():\n    pass\n"})])
+    good = {n: (f"the {n} line", [f'person: "{n} as I said it"']) for n in owner.SECTIONS}
+    good["what"] = ("a CLI that turns bank exports into reports", ["cli.py:2", f"commit {shas[0][:9]}", "ran: python3 cli.py -> ok"])
+
+    def verdict(**change):
+        secs = {n: v for n, v in dict(good, **change).items() if v}
+        (r / ".aldente").mkdir(exist_ok=True)
+        (r / ".aldente" / "owner.toml").write_text("".join(f"[{n}]\nsays = {json.dumps(s)}\nevidence = {json.dumps(e)}\n" for n, (s, e) in secs.items()))
+        return captured(owner.run, r)
+    cases = {"complete": (verdict(), 0, "ready"), "guess": (verdict(who=("probably students", good["who"][1])), 1, "reads as a guess"),
+             "past the end": (verdict(what=("a CLI", ["cli.py:9"])), 1, "past the end"), "missing": (verdict(heading=None), 1, "heading: says nothing"),
+             "no commit": (verdict(why=("money", ["commit deadbeef1"])), 1, "not a commit"), "no evidence": (verdict(state=("works", [])), 1, "no evidence"),
+             "outside": (verdict(limits=("no deploys", ["../x.py:1"])), 1, "outside the repo")}
+    wrong = [k for k, ((rc, out), want_rc, want) in cases.items() if rc != want_rc or want not in out]
+    if wrong:
+        fail("E10", f"aldente own: wrong verdict for {wrong}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics, check_owner):
         check(fail)

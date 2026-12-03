@@ -41,6 +41,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
+| `aldente-own` | `/aldente-own`: take a repo over. Map mode until `aldente own` finds every brief line backed by evidence, then owner mode picks and ships the next bets through the stages |
 
 ## Install
 
@@ -124,6 +125,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
 | `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
+| `aldente own` | checks `.aldente/owner.toml`, the owner brief: lists each gap (empty, a guess, evidence that does not resolve), or says the repo is ready to hand over |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
@@ -158,5 +160,6 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | PF | aldente-perf | performance budgets |
 | OB | aldente-onboard | setting a repo up |
 | RL | aldente-release | releases and migrations |
+| OW | aldente-own | taking a repo over: map mode, the owner brief, owner mode |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |
