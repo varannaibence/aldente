@@ -42,6 +42,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
 | `aldente-own` | `/aldente-own`: take a repo over. Map mode until `aldente own` finds every brief line backed by evidence, then owner mode picks and ships the next bets through the stages |
+| `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
 
 ## Install
 
@@ -161,5 +162,6 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | OB | aldente-onboard | setting a repo up |
 | RL | aldente-release | releases and migrations |
 | OW | aldente-own | taking a repo over: map mode, the owner brief, owner mode |
+| TM | aldente-team | multi-agent work: splitting, model per piece, one integrator |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |

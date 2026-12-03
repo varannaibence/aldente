@@ -44,6 +44,7 @@ description: Core working rules for any coding task in any language. Decide and 
 | a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
 | aldente is new to this repo, or there is no aldente.toml | aldente-onboard |
 | the person hands the whole repo over, or says to take it over or develop it as yours | aldente-own |
+| work splits into parts for several agents, or model choice and token cost matter | aldente-team |
 | a release, version bump, deploy, or schema change that ships | aldente-release |
 
 ## Size routing
@@ -91,6 +92,7 @@ When the person invokes aldente with no task, or asks what to do or how to combi
 | before a release | aldente-security, aldente-perf, aldente-evals when it calls a model, then aldente-release |
 | understand the code | aldente-map, then capisci |
 | take over a repo | `aldente own` until it passes (map mode), then owner mode (aldente-own) |
+| many agents, low cost | aldente-team: split, staff each piece from its model table, one integrator |
 
 Isolation: an afk run and every loop each get their own branch, worktree and lock, so they run side by side. The loop is code; agents only do one step each (LP3).
 
