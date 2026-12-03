@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -20,7 +21,9 @@ from config import match
 PACK = Path(__file__).resolve().parents[2]
 TOOL = [sys.executable, str(PACK / "scripts" / "aldente")]
 MANIFESTS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "requirements.txt")
+GOAL_ARG = ("--goal", {"help": f"what the run aims at: {', '.join(g for g in afk.GOALS if g != 'any')}, or your own words"})
 ARGS = [
+    GOAL_ARG,
     ("--hours", {"type": float, "default": 2.0}),
     ("--max-commits", {"type": int, "default": 10}),
     ("--rounds", {"type": int, "default": 2, "help": "fix attempts per candidate after a failed check or review"}),
@@ -30,8 +33,7 @@ ARGS = [
     ("--qa", {"help": "QA agent command that drives the running app with playwright-cli"}),
     ("--timeout", {"type": int, "default": 1800, "help": "seconds per agent call (never past the deadline)"}),
 ]
-LENSES = ["bugs a user would hit, with a failing input", "red, flaky or missing tests for recent changes",
-          "quality hotspots from the scout output (nesting, length, duplication)", "AI-sounding copy and UI slop, referenced TODOs, dead code"]
+SCOUT_SHARE = 3  # a scout only reads, so it gets a third of --timeout: one hung scout held a real round for 30 minutes
 BRIEFS = json.loads((PACK / "data" / "afk-briefs.json").read_text())
 
 
@@ -55,6 +57,8 @@ class Ctx:
     profiles: dict = field(default_factory=dict)
     qa: dict = field(default_factory=dict)
     watch: frozenset = frozenset()
+    goal: str = ""
+    lenses: list = field(default_factory=list)
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -102,23 +106,24 @@ def drop_worktree(ctx, box):
     gitdiff.git(ctx.wt, "worktree", "remove", "--force", str(box), check=False)
 
 
-def as_int(value, default):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def scout(ctx):
-    """Returns (buildable, parked) candidates. Raises SystemExit when no scout gave a usable answer."""
+    """Returns (buildable, [(parked, why)]) candidates. Raises SystemExit when no scout gave a usable answer.
+    The lenses run at once: one after another, four real scouts took most of an hour before anything was built."""
     rc, machine = sh(TOOL + ["afk", "scout", "--base", "HEAD"], ctx.wt)
     if rc:
         raise SystemExit("aldente afk scout failed: " + (machine.strip().splitlines() or ["no output"])[-1][:200])
-    found, answered, errors = [], 0, []
-    for i, lens in enumerate(LENSES):
+
+    def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
-        data, out = agent(ctx, cmd, BRIEFS["scout"].format(lens=lens, machine=machine[-4000:]), ctx.wt)
-        moved = after_agent(ctx)
+        brief = BRIEFS["scout"].format(goal=ctx.goal, lens=ctx.lenses[i], machine=machine[-4000:])
+        data, out, rc = ag.call(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        return (data if rc == 0 else None), out
+
+    with ThreadPoolExecutor(len(ctx.lenses)) as pool:
+        replies = list(pool.map(ask, range(len(ctx.lenses))))
+    moved = after_agent(ctx)
+    found, answered, errors = [], 0, []
+    for lens, (data, out) in zip(ctx.lenses, replies):
         if data is None or not isinstance(data.get("candidates"), list) or moved:
             errors.append(moved or (out.strip().splitlines() or ["no output"])[-1][:160])
             continue
@@ -126,25 +131,15 @@ def scout(ctx):
         found += [dict(c, lens=lens) for c in data["candidates"] if isinstance(c, dict)]
     if not answered:
         raise SystemExit("no scout gave a usable answer: " + "; ".join(errors[:2]))
-    return rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
-
-
-def rank(cands):
-    seen, build, park = set(), [], []
-    for c in cands:
-        c = {k: (v if k in ("needs_human",) else str(v) if k in ("title", "evidence", "kind") else v) for k, v in c.items()}
-        key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
-        if key not in seen and c.get("evidence"):
-            seen.add(key)
-            (park if c.get("needs_human") is True or as_int(c.get("size"), 999) > 400 else build).append(c)
-    build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
-    return build, park
+    for e in errors:
+        print(f"WARN a scout gave no usable answer: {e}", file=sys.stderr)
+    return afk.rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
 
 
 def changed(ctx):
     gitdiff.git(ctx.wt, "add", "-A")
     rows = [r.split("\t") for r in gitdiff.git(ctx.wt, "diff", "--cached", "--numstat", "HEAD").splitlines() if r.count("\t") == 2]
-    return [(as_int(a, 0) + as_int(d, 0), p) for a, d, p in rows]
+    return [(afk.as_int(a, 0) + afk.as_int(d, 0), p) for a, d, p in rows]
 
 
 def verify(ctx, cand, built):
@@ -241,7 +236,7 @@ def commit(ctx, cand, built):
 def build_once(ctx, cand, feedback, checks):
     """One builder round. Returns (built dict, failure or None)."""
     done = "\n".join(f"- {c['check']}" for c in checks) or "(no web app configured: aldente ci and review decide)"
-    brief = BRIEFS["builder"].format(candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
+    brief = BRIEFS["builder"].format(goal=ctx.goal, candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
     built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:
@@ -305,13 +300,14 @@ def setup(root, lock="lock"):
     return d
 
 
-def new_branch(root, d, stem=None):
+def new_branch(root, stem=None):
+    """The run's branch, checked out outside .git: Claude Code refuses to edit files under any .git folder."""
     stem, n = stem or f"afk/{datetime.date.today().isoformat()}", 1
     branch = stem
     while gitdiff.git(root, "rev-parse", "--verify", "--quiet", branch, check=False).strip():
         n += 1
         branch = f"{stem}-{n}"
-    wt = d / ("wt-" + branch.replace("/", "-"))
+    wt = Path(tempfile.mkdtemp(prefix=afk.RUN_WT + branch.replace("/", "-") + "-")).resolve()
     gitdiff.git(root, "worktree", "add", "-q", "-b", branch, str(wt), "HEAD")
     return branch, wt
 
@@ -333,10 +329,11 @@ def start(root, cfg, a, body, name=None):
     ctx = None
     log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
     try:
-        branch, wt = new_branch(root, d, stem)
+        branch, wt = new_branch(root, stem)
         start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
         watch = afk.finished_runs(root)
         ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)
+        ctx.goal, ctx.lenses = afk.goal(a.goal)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
         with qa.sealed(hold):
@@ -375,8 +372,8 @@ def loop(ctx, log):
     if prepare(ctx, log):
         return 1
     build, parked = scout(ctx)
-    for cand in parked:
-        log("parked", cand.get("title", "?"), "needs a human decision (A5)" if cand.get("needs_human") else "over 400 changed lines (Q5)")
+    for cand, why in parked:
+        log("parked", cand.get("title", "?"), why)
     kept = misses = 0
     for cand in build:
         if time.time() > ctx.deadline or kept >= ctx.a.max_commits or misses >= 3:

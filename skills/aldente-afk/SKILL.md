@@ -5,11 +5,12 @@ description: Unattended improvement run while the person is away. Independent sc
 
 # aldente-afk
 
-`aldente afk run` is the loop; it cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree under `.git/`. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
+`aldente afk run` is the loop; it cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree, a temp folder named `aldente-wt-*`. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
 
 - Builder: `claude -p --permission-mode acceptEdits` by default. Scouts: `claude -p --permission-mode plan` (read-only).
 - Reviewers: other model families when installed (`codex exec --sandbox read-only -`, `gemini -p`), read-only.
 - Configure in `[afk]` (`builder`, `scouts`, `reviewers`) or with `--builder`, `--scout`, `--reviewer`.
+- Goal: `--goal` takes a preset (`ui`, `feature`, `bugfix`, `optimization`, `maintainability`, `security`, `tests`) that gives the four scouts its lenses and every brief a goal line, or the person's own words as the goal (`--goal "Hungarian copy"`). No goal: general lenses.
 - Budget flags: `--hours` (2), `--max-commits` (10), `--rounds` (2 fix attempts), `--timeout` (1800 s per call).
 - `aldente afk report` prints the ledger; `aldente afk scout` prints the machine findings alone.
 

@@ -1,7 +1,5 @@
 """Lint the aldente pack and run its fixtures. Usage: python3 scripts/selfcheck.py [--installed DIR ...] [--require-ui] [--regen-ui]"""
-import contextlib
 import fnmatch
-import io
 import json
 import os
 import re
@@ -18,7 +16,7 @@ import selfcheck_cases as cases
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
-    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
+    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/selfcheck_agents.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
     "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
@@ -33,12 +31,12 @@ REQUIREMENTS = {
 HEDGES = re.compile(r"\b(consider|try to|where appropriate|as needed|if possible|generally|ideally|make sure to|it is important|best practices|various|etc\.)", re.I)
 DESC_BANNED = re.compile(r"\b(this skill|helps|various|etc\.|best practices|I |my )", re.I)
 STOP = set("a an and the or of to in on for with when use is are be by as it its any that this from at into each your you not".split())
-PREFIX2 = "LP|DB|CM|EV|SC|PF|OB|RL"   # two-letter rule prefixes, once the single letters ran out
+PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM"   # two-letter rule prefixes
 RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-quality",
-          "aldente-loop", "aldente-debug", "aldente-codemod", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release"}
+LEAVES = {"aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
+          "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
 ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
@@ -274,12 +272,16 @@ def check_commit_sizes():
     snap.mkdir(parents=True)
     (snap / "a.snap").write_text("".join(f"v{i}\n" for i in range(300)))
     g("add", "-A"); g("commit", "-qm", "update snapshots")
+    g("checkout", "-qb", "side")
+    (r / "b.py").write_text("".join(f"w{i} = {i}\n" for i in range(260)))
+    g("add", "-A"); g("commit", "-qm", "side change")
+    g("checkout", "-q", "main"); g("merge", "-q", "--no-ff", "-m", "Merge side", "side")
     import patterns as P
     got = [f.what for f in checks.commit_sizes(r, gitdiff.git(r, "rev-list", "--max-parents=0", "HEAD").strip())]
     paths = ("src/__snapshots__/a.snap", "e2e/a-snapshots/b.png", "src/snapshots/a.snap", "src/a.py", "src/snapshots/loader.py", "src/__snapshots__/evil.ts", "lib/mysnapshots/x.snap")
     snaps_counted = [P.omitted_from_size(p) for p in paths] != [True, True, True, False, False, False, False]
-    if len(got) != 2 or "251 lines" not in got[0] or any("snapshot" in w for w in got) or snaps_counted:
-        fail("E5", f"G17 commit-size check: want both 251-line commits flagged and snapshot baselines ignored, got {got}")
+    if len(got) != 3 or "251 lines" not in got[0] or any("snapshot" in w or "Merge" in w for w in got) or snaps_counted:
+        fail("E5", f"G17 commit-size check: want both 251-line commits and the 260-line side commit flagged, snapshot baselines and the merge commit not, got {got}")
 
 
 def check_quality():
@@ -352,6 +354,10 @@ def main():
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
+    import selfcheck_agents
+    for check in (selfcheck_agents.check_agent_commands, selfcheck_agents.check_agent_interrupt, selfcheck_agents.check_probe_retry,
+                  selfcheck_agents.check_goals):
+        check(fail)
     cases.check_afk_loop(fail)
     cases.check_feature_loop(fail)
     import selfcheck_tools

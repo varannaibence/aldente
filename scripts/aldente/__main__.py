@@ -27,6 +27,7 @@ import debug_bisect
 import hooks
 import llm_evals
 import onboard
+import owner
 import perf
 import release
 import security
@@ -182,6 +183,8 @@ COMMANDS = {
     "perf": ("each [perf.<name>] metric against its budget and the recorded baseline", lambda a, r, c, b: perf.run(r, c, a.record),
              [("--record", {"action": "store_true", "help": "write the current values as the baseline (human)"})]),
     "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r, c), []),
+    "own": ("is the owner brief (.aldente/owner.toml) backed by evidence, so the repo can be handed over; lists the gaps",
+            lambda a, r, c, b: owner.run(r), []),
     "metrics": ("revert rate, commits over 200 lines, and mixed dependency commits in a git range",
                 lambda a, r, c, b: metrics.run(r, a.range or f"{b}..HEAD"),
                 BASE + [("range", {"nargs": "?", "help": "git revision range; default <base>..HEAD"})]),

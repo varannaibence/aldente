@@ -7,7 +7,7 @@ description: Core working rules for any coding task in any language. Decide and 
 
 ## Non-negotiables
 
-1. N1 Reversible work: decide and proceed. Pause only for an A4 item, or one A5 or A8 question in the A6 form.
+1. N1 Reversible work: decide and proceed. Pause only for an A4 item, one batched A5 ask, or one A8:stuck question, each line in the A6 form.
 2. N2 Build only what the request or a failing test needs.
 3. N3 Existing code has no authority. Rewrite it on proof (P2), never on taste.
 4. N4 Never game a check. A red check is information about the code, not an obstacle.
@@ -35,14 +35,15 @@ description: Core working rules for any coding task in any language. Decide and 
 | a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
 | the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
 | the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
-| writing or refactoring functions, or a quality gate in aldente ci | aldente-quality |
+| writing or refactoring functions, a quality gate in aldente ci, tech debt, or the same edit in 5 or more places | aldente-maintain |
 | the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
 | something fails, crashes or regressed and the cause is unknown | aldente-debug |
-| the same edit is needed in 5 or more places, or old occurrences of a rule need cleaning up | aldente-codemod |
 | code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
 | auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
 | a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
 | aldente is new to this repo, or there is no aldente.toml | aldente-onboard |
+| the person hands the whole repo over, or says to take it over or develop it as yours | aldente-own |
+| work splits into parts for several agents, or model choice and token cost matter | aldente-team |
 | a release, version bump, deploy, or schema change that ships | aldente-release |
 
 ## Size routing
@@ -63,7 +64,7 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 1. **Spec** (product owner). Write 1 to 7 acceptance criteria, each one observable outcome in one line ("GET /invoices?unpaid=1 returns only unpaid invoices"). Add `Assumed:` lines for each ambiguity you resolved. They live in the reply or PR body, never in a file.
 2. **Prove** (QA who distrusts the author). Write the test that encodes each criterion at the lowest level that can see it, and watch it fail for the right reason before you change source. For a bug, reproduce it first.
-3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-quality).
+3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-maintain).
 4. **Review** (stranger paid per real bug). Run nonna.
 5. **UI** (impatient user on a cheap phone). Run aldente-ui-tester.
 6. **Done**. Apply R1.
@@ -85,10 +86,12 @@ When the person invokes aldente with no task, or asks what to do or how to combi
 | a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
 | several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
 | a bug | aldente-debug (`aldente bisect`), then the B playbook |
-| a mistake that keeps coming back | `aldente lesson add`, a `[[rule]]`, then aldente-codemod for the old occurrences |
+| a mistake that keeps coming back | `aldente lesson add`, a `[[rule]]`, then aldente-maintain codemods the old occurrences |
 | overnight | aldente-onboard once, `aldente qa new` and `aldente qa run`, then `aldente afk run` (aldente-afk) |
 | before a release | aldente-security, aldente-perf, aldente-evals when it calls a model, then aldente-release |
 | understand the code | aldente-map, then capisci |
+| take over a repo | `aldente own` until it passes (map mode), then owner mode (aldente-own) |
+| many agents, low cost | aldente-team: split, staff each piece from its model table, one integrator |
 
 Isolation: an afk run and every loop each get their own branch, worktree and lock, so they run side by side. The loop is code; agents only do one step each (LP3).
 
@@ -159,4 +162,4 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 ## Done
 
 - R2 When you commit, commit in small revertable chunks: one concern per commit (a refactor, a behavior change and a dependency bump never share one), 200 changed lines or fewer outside lockfiles and snapshots, each passing `aldente ci` on its own, the message saying why. The guard warns on bigger or mixed commits (G17).
-- R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8. A code change pastes a `PASS` or `GATE` line from that run. "all green" does not count. A doc-only or empty diff does not need one.
+- R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8. A code change pastes a `PASS` or `GATE` line from a full run on the current tree (the Stop hook checks); "all green" is not one, and a doc-only diff needs none.

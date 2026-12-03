@@ -14,15 +14,25 @@ import slop
 STATUSES = ("kept", "reverted", "parked", "dropped")
 TODO_REF = re.compile(r"\b(TODO|FIXME)\s*\((#\d+|[A-Z][A-Z0-9]+-\d+)\)")
 RUN_REFS = ("refs/heads/afk/", "refs/heads/loop/")
+RUN_WT = "aldente-wt-"
+GOALS = json.loads((Path(__file__).resolve().parents[2] / "data" / "goals.json").read_text())
+
+
+def goal(name):
+    """(the brief line, the four scout lenses) for a preset in data/goals.json, or for the person's own words."""
+    preset = GOALS.get(str(name or "any").strip().lower())
+    says = preset["says"] if preset else str(name).strip()
+    line = f"Goal of this run: {says}. Leave out anything that does not serve it.\n" if says else ""
+    return line, (preset or GOALS["any"])["lenses"]
 
 
 def finished_runs(root):
-    """afk/ and loop/ branches that no live run has checked out in .git/aldente/afk/: runs that ended and wait for the
+    """afk/ and loop/ branches that no live run has checked out in an aldente-wt-* folder: runs that ended and wait for the
     person. A live run's branch is left to that run, which resets it after any agent call that moved it, so runs can
     work side by side."""
     # ponytail: once a parallel run ends, its branch is not watched by runs that were already going; sandbox-exec covers that on macOS
     blocks = [b.splitlines() for b in gitdiff.git(root, "worktree", "list", "--porcelain").split("\n\n")]
-    live = {line[len("branch "):] for b in blocks if b and "/aldente/afk/wt-" in b[0] for line in b if line.startswith("branch ")}
+    live = {line[len("branch "):] for b in blocks if b and "/" + RUN_WT in b[0] for line in b if line.startswith("branch ")}
     refs = gitdiff.git(root, "for-each-ref", "--format=%(refname)").split()
     return frozenset(r for r in refs if r.startswith(RUN_REFS) and r not in live)
 
@@ -31,6 +41,37 @@ def user_state(root, watch):
     """What no agent may change: the person's checkout and refs. afk/ and loop/ refs count only when in watch."""
     refs = gitdiff.git(root, "for-each-ref", "--format=%(refname) %(objectname)").splitlines()
     return gitdiff.git(root, "status", "--porcelain=v1") + "\n".join(r for r in refs if not r.startswith(RUN_REFS) or r.split(" ")[0] in watch)
+
+
+def parked_because(cand):
+    """Why an afk candidate waits for a person (A5, Q5), or None when the loop may build it."""
+    if str(cand.get("needs_human")).strip().lower() in ("true", "yes"):
+        return "needs a human decision (A5)"
+    try:
+        size = int(cand.get("size"))
+    except (TypeError, ValueError):
+        return f"no usable size estimate ({str(cand.get('size'))[:20]}), so it may be over 400 changed lines (Q5)"
+    return f"estimated {size} changed lines, over 400 (Q5)" if size > 400 else None
+
+
+def as_int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def rank(cands):
+    seen, build, park = set(), [], []
+    for c in cands:
+        c = {k: (v if k in ("needs_human",) else str(v) if k in ("title", "evidence", "kind") else v) for k, v in c.items()}
+        key = (c.get("title", "").lower()[:60], c.get("evidence", "").split(" ")[0])
+        if key not in seen and c.get("evidence"):
+            seen.add(key)
+            why = parked_because(c)
+            park.append((c, why)) if why else build.append(c)
+    build.sort(key=lambda c: (as_int(c.get("risk"), 5) - as_int(c.get("value"), 1), as_int(c.get("size"), 999)))
+    return build, park
 
 
 def ledger(root, date=None):

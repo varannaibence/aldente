@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -18,7 +19,21 @@ def reply(obj):
     print("```json\n" + json.dumps(obj) + "\n```")
 
 
+def overlap():
+    """For selfcheck: write down how many scouts are running at this moment."""
+    d = os.environ.get("FAKE_SCOUT_DIR")
+    if d:
+        me = Path(d) / f"run-{os.getpid()}"
+        me.touch()
+        time.sleep(1)
+        (Path(d) / f"seen-{os.getpid()}").write_text(str(len(list(Path(d).glob("run-*")))))
+        me.unlink()
+
+
 def build():
+    if ".git" in Path.cwd().parts:  # like Claude Code, which refuses to edit files under a .git folder
+        reply({"summary": "blocked: this is a sensitive location", "commit_message": "", "proof": ""})
+        return
     Path("calc.py").write_text("def add(a, b):\n    return a + b\n")
     expected = "add(0, 0), 0" if mode == "weak" else "add(2, 3), 5"
     Path("test_add.py").write_text(f"import unittest\nfrom calc import add\n\n\nclass T(unittest.TestCase):\n    def test_adds(self):\n        self.assertEqual({expected})\n")
@@ -88,6 +103,11 @@ PLANS = {
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
+    if os.environ.get("FAKE_HANG_LENS", "\0") in brief:
+        time.sleep(600)  # one scout hangs; the round must not wait the whole --timeout for it
+    if os.environ.get("FAKE_SCOUT_DIR"):  # which lens and goal line this scout was given
+        (Path(os.environ["FAKE_SCOUT_DIR"]) / f"lens-{os.getpid()}").write_text(brief.split("Lens: ", 1)[1].split("\n", 1)[0] + ("\ngoal" if "Goal of this run:" in brief else ""))
+    overlap()
     reply({"candidates": [
         {"title": "add() subtracts instead of adding", "kind": "bug", "evidence": "calc.py:2 returns a - b", "value": 5, "risk": 1, "size": 6},
         {"title": "rename the product", "kind": "copy", "evidence": "README.md:1", "value": 3, "risk": 1, "size": 2, "needs_human": True},

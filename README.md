@@ -4,7 +4,7 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Sixteen skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+Twenty-five skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
@@ -32,15 +32,16 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
 | `aldente-afk` | `aldente afk run`: a self-managed loop of fresh scouts, a builder and independent reviewers from other model families; the loop itself verifies (size, protected paths, ci, red-green, reproduced review findings), a QA agent tests web apps in the running app against a pre-agreed definition of done and hidden scenarios, and each small commit is kept or rolled back |
-| `aldente-quality` | function length, nesting, params, branches and duplication; blocks only what a change adds or worsens |
+| `aldente-maintain` | `/aldente-maintain`: maintainability. Blocks only the length, nesting, params, branches and duplication a change adds; picks refactors by hotspot (over the limits and changed often); one edit in many files by ast-grep, jscodeshift or libcst in small green batches |
 | `aldente-loop` | `aldente loop "<feature>"`: a planner splits one feature into steps, each built, checked, QA'd and reviewed on its own `loop/<slug>` branch and worktree; several loops run side by side |
 | `aldente-debug` | root cause before code: repro, hypothesis log, one change at a time, `aldente bisect` for regressions |
-| `aldente-codemod` | the same edit in many places by ast-grep, jscodeshift or libcst, in small green batches |
 | `aldente-evals` | LLM features: golden cases, deterministic checks, a judge trusted only after it agrees with human labels (`aldente eval`) |
 | `aldente-security` | threat model, authorization matrix tests, safe-by-construction APIs, `aldente security` (gitleaks, osv-scanner, semgrep) |
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
+| `aldente-own` | `/aldente-own`: take a repo over. Map mode until `aldente own` finds every brief line backed by evidence, then owner mode picks and ships the next bets through the stages |
+| `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
 
 ## Install
 
@@ -56,7 +57,7 @@ The installer prints the hook block for `~/.claude/settings.json`. It never edit
 | SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
-| Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from `aldente ci`. A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
+| Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from a full `aldente ci` run on the current tree (a typed line, or one from before the last edit, does not count). A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
 
 Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
@@ -114,16 +115,17 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente seed <visual\|text\|idea>` | random creative axes that avoid recent picks; `--moves`, `--record` |
 | `aldente arena tally <dir>` | blind-judged arena scores to a ranking |
 | `aldente nitpick check <report>` | every lens covered, findings well-formed, repro on severe ones |
-| `aldente afk run [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed |
+| `aldente afk run [--goal bugfix] [--hours 2] [--builder ...] [--reviewer ...]` | the unattended loop on an `afk/<date>` branch, never pushed. `--goal`: `ui`, `feature`, `bugfix`, `optimization`, `maintainability`, `security`, `tests`, or own words |
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
-| `aldente loop "<feature>" [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
+| `aldente loop "<feature>" [--goal ui] [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
 | `aldente bisect "<failing command>" [--good rev] [--with new_test.py]` | the first commit where it fails, in a throwaway worktree |
 | `aldente changelog [--since tag]` | commits since the last tag by kind, and the next semver version |
 | `aldente eval <suite.jsonl> [--record]` | LLM golden cases: checks, calibrated judge, no case that passed may fail |
 | `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
 | `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
+| `aldente own` | checks `.aldente/owner.toml`, the owner brief: lists each gap (empty, a guess, evidence that does not resolve), or says the repo is ready to hand over |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
@@ -149,14 +151,15 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | O | aldente-arena | competing designs, blind judging |
 | J | aldente-nitpick | exhaustive audit |
 | Q | aldente-afk | unattended runs |
-| F | aldente-quality | the code quality ratchet |
+| F | aldente-maintain | maintainability: the quality ratchet, hotspots, codemods |
 | LP | aldente-loop | feature loops |
 | DB | aldente-debug | root-cause debugging |
-| CM | aldente-codemod | mechanical changes at scale |
 | EV | aldente-evals | LLM feature evaluation |
 | SC | aldente-security | security |
 | PF | aldente-perf | performance budgets |
 | OB | aldente-onboard | setting a repo up |
 | RL | aldente-release | releases and migrations |
+| OW | aldente-own | taking a repo over: map mode, the owner brief, owner mode |
+| TM | aldente-team | multi-agent work: splitting, model per piece, one integrator |
 | K | piano | `/piano`: say the last answer again, slowly and simply |
 | G | guard | G1 skip, G2 suppress, G3 weakened assert, G4 deleted test, G5 loosened gate, G6 test-mode branch, G7 mocked subject, G8 doc sprawl, G9 comment bloat, G10 protected path, G11 missing proof, G12 file size, G13 shadow copy, G14 stub, G15 secret, G16 test bloat, G17 oversized or mixed commit |

@@ -50,6 +50,7 @@ OR_TRUE = C(r"\b(test|tests|lint|check|pytest|jest|vitest|tsc|eslint|ruff|mypy|p
 NUM_KEY = C(r"""["']?([\w.-]*(fail_under|fail-under|threshold|branches|lines|functions|statements|minimum|min_\w+|break|mutation\w*|"""
             r"""max-warnings|maxWarnings|max_warnings|timeout|testTimeout))["']?\s*[:=]\s*(\d+(\.\d+)?)\b""")
 HIGHER_IS_LOOSER = ("max-warnings", "maxwarnings", "max_warnings", "timeout", "testtimeout")
+BACK_TO_DEFAULT = ("timeout", "testtimeout")  # removing a timeout restores the tool's shorter default; removing a cap means none
 RULE_LEVEL = C(r"""["']([@\w/-]+)["']\s*:\s*\[?\s*["']?(error|warn|off|0|1|2)["']?\s*(?=[,\]}]|$)""")
 STRICT_ON = C(r"""["']?\b(strict|noImplicitAny|strictNullChecks|noUncheckedIndexedAccess|strict_optional|disallow_untyped_defs|warn_unused_ignores)["']?\s*[:=]\s*(true|True)\b""")
 STRICT_OFF = C(r"""["']?\b(strict|noImplicitAny|strictNullChecks|noUncheckedIndexedAccess|strict_optional|disallow_untyped_defs|warn_unused_ignores)["']?\s*[:=]\s*(false|False)\b|\bignore_errors\s*=\s*true""")

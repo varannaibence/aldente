@@ -1,0 +1,74 @@
+{
+ "any": {
+  "says": "",
+  "lenses": [
+   "bugs a user would hit, with a failing input",
+   "red, flaky or missing tests for recent changes",
+   "quality hotspots from the scout output (nesting, length, duplication)",
+   "AI-sounding copy and UI slop, referenced TODOs, dead code"
+  ]
+ },
+ "ui": {
+  "says": "the interface a person uses: screens, their states, on-screen copy and accessibility",
+  "lenses": [
+   "UI states a user hits that are broken or missing (empty, error, loading), with the screen and the step",
+   "accessibility: keyboard reach, focus, labels and contrast, with the element",
+   "AI-sounding copy and generic UI slop on screen, with the file:line",
+   "layout that breaks on a narrow or a wide screen, and hard-coded values that bypass the design tokens"
+  ]
+ },
+ "feature": {
+  "says": "small features next to what exists: finish what the code half-supports",
+  "lenses": [
+   "actions the code half-supports that a user cannot reach: a handler with no UI, a flag never set, an endpoint with no caller",
+   "TODOs, stubs and docs that promise behavior the code lacks",
+   "the next small step an existing feature plainly needs (a filter, sort, export or undo), with the evidence",
+   "recent features with no test"
+  ]
+ },
+ "bugfix": {
+  "says": "bugs a user would hit; each fix starts with a test that fails today",
+  "lenses": [
+   "bugs a user would hit, with a failing input",
+   "error paths that swallow an error, lose data or leave state half-written",
+   "edge input: empty, huge, unicode, time zones, two users at once",
+   "red, flaky or missing tests for recent changes"
+  ]
+ },
+ "optimization": {
+  "says": "speed and resource use that a user or the bill notices, each change measured before and after (aldente-perf)",
+  "lenses": [
+   "slow paths a user waits on: N+1 queries, O(n^2) loops, a scan without an index, with the input size",
+   "work repeated per request or per render that could run once or be cached",
+   "memory, bundle size or startup time that grows with use",
+   "hot paths with no benchmark that could prove a speed-up"
+  ]
+ },
+ "maintainability": {
+  "says": "the next change cheaper and safer: hotspots, copies, dead code, one concept in one place (aldente-maintain)",
+  "lenses": [
+   "quality hotspots from the scout output in files that change often",
+   "copies that must change together, and one concept spread over several modules",
+   "dead code: unused functions, exports, flags and files, with the proof that nothing calls them",
+   "misleading names, flag arguments and hidden shared state"
+  ]
+ },
+ "security": {
+  "says": "holes an attacker or another tenant could use (aldente-security)",
+  "lenses": [
+   "authorization: a caller who reaches another user's data by changing an id",
+   "caller input that reaches SQL, a shell, a path, a template or a fetched URL",
+   "secrets or personal data in logs, errors, URLs or the client",
+   "input with no size limit and outbound calls with no timeout"
+  ]
+ },
+ "tests": {
+  "says": "tests that catch real breakage",
+  "lenses": [
+   "behavior with no test that would fail if it broke",
+   "tests that pass whatever the code does: no assertion, the subject mocked away, a snapshot of nothing",
+   "flaky tests that depend on time, order, network or randomness",
+   "slow tests that could be fast without losing what they check"
+  ]
+ }
+}

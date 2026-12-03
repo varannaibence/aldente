@@ -100,16 +100,36 @@ def _plan(cfg, only, fast):
     return [n for n in cfg["commands"] if not fast or n in FAST], not fast and bool((cfg.get("ui") or {}).get("urls"))
 
 
+def _tree_file(root):
+    return Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "ci-tree"
+
+
+def record(root, cfg):
+    """Note the tree a full `aldente ci` run judged, green or red, so the Stop hook can tell a pasted line from a typed one."""
+    f = _tree_file(root)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(gitdiff.digest(root, cfg["project"]["base"])[0])
+
+
+def ran_on_this_tree(root, cfg):
+    f = _tree_file(root)
+    return f.exists() and f.read_text() == gitdiff.digest(root, cfg["project"]["base"])[0]
+
+
 def run(root, cfg, base, only=None, fast=False, proof_text=""):
     reports = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente"
     reports.mkdir(parents=True, exist_ok=True)
     print(f"aldente ci: base {gitdiff.resolve_base(root, base) or '(none, whole tree)'}"
           + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
-    if _run_gates(root, cfg, base, only, proof_text):
-        return 1
-    if only in ("guard", "quality", "rules"):
-        return 0
-    names, ui_gate = _plan(cfg, only, fast)
-    if _run_commands(root, cfg, names, reports):
-        return 1
-    return ui_audit.run(root, cfg) if ui_gate else 0
+    try:
+        if _run_gates(root, cfg, base, only, proof_text):
+            return 1
+        if only in ("guard", "quality", "rules"):
+            return 0
+        names, ui_gate = _plan(cfg, only, fast)
+        if _run_commands(root, cfg, names, reports):
+            return 1
+        return ui_audit.run(root, cfg) if ui_gate else 0
+    finally:
+        if only is None and not fast:
+            record(root, cfg)

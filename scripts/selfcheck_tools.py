@@ -160,23 +160,31 @@ def check_lessons_closed(fail):
         fail("E10", f"lesson checks: want one slop id outside evals/, the exit-code rule to fire, bisect.py flagged; got {ids} {[h.rule for h in hits]} {names}")
 
 
-def check_agent_commands(fail):
-    """A project test command does not widen into every tool that shares its first words, and a test_cmd
-    has to name the changed test rather than merely contain its stem inside the runner."""
-    import afk_agents as ag
-    py = {"commands": {"test": "python3 -m pytest -q"}}
-    npm = {"commands": {"test": "pnpm run test"}}
-    unit = {"commands": {"test": "python3 -m unittest -q"}}
-    ok = ag.safe_argv("python3 -m pytest tests/test_cart.py", py)[0]
-    bad = ag.safe_argv("python3 -m http.server", py)[0]
-    bad2 = ag.safe_argv("pnpm run deploy", npm)[0]
-    ok2 = ag.safe_argv("pnpm run test src/a.test.ts", npm)[0]
-    ok3 = ag.safe_argv("python3 -m unittest -q test_add", unit)[0]
-    names = ag.runs_test(["python3", "-m", "unittest", "-q", "test_add"], ["test_add.py"])
-    nodeid = ag.runs_test(["python3", "-m", "unittest", "tests.test_add"], ["tests/test_add.py"])
-    decoy = ag.runs_test(["python3", "-m", "pytest", "other.py"], ["test.py"])
-    if not ok or bad or bad2 or not ok2 or not ok3 or not names or not nodeid or decoy:
-        fail("E10", f"agent commands: pytest/unittest/pnpm-run-test should be allowed and http.server, pnpm run deploy and a pytest command that does not name test.py should not; got ok={ok} bad={bad} bad2={bad2} ok2={ok2} ok3={ok3} names={names} nodeid={nodeid} decoy={decoy}")
+def check_ci_record(fail):
+    """Only a full `aldente ci` run marks the tree as judged: --only and --fast do not, and a later edit unmarks it."""
+    import ci
+    r, _ = repo([("base", {"a.py": "x = 1\n"})])
+    cfg = dict(config.load(r), commands={})
+    (r / "a.py").write_text("x = 2\n")
+    states = []
+    for kw in ({"only": "guard"}, {"fast": True}, {}):
+        captured(lambda: ci.run(r, cfg, "HEAD", **kw))
+        states.append(ci.ran_on_this_tree(r, cfg))
+    (r / "a.py").write_text("x = 3\n")
+    states.append(ci.ran_on_this_tree(r, cfg))
+    if states != [False, False, True, False]:
+        fail("E10", f"ci record: want --only and --fast unrecorded, a full run recorded, a later edit stale; got {states}")
+
+
+def check_parked(fail):
+    """A candidate is parked with the reason that applies: a human call, no usable size, or a size over 400."""
+    import afk
+    ev = {"evidence": "a.py:1"}
+    build, park = afk.rank([dict(ev, title="call", needs_human="true", size=10), dict(ev, title="vague", size="small"),
+                            dict(ev, title="big", size=500), dict(ev, title="small", size=40)])
+    got = {c["title"]: why for c, why in park}
+    if [c["title"] for c in build] != ["small"] or "A5" not in got.get("call", "") or "no usable size" not in got.get("vague", "") or "500" not in got.get("big", ""):
+        fail("E10", f"parked reasons: want small built, call A5, vague no size, big 500; got build={[c['title'] for c in build]} park={got}")
 
 
 def check_own_branch(fail):
@@ -185,9 +193,9 @@ def check_own_branch(fail):
     import afk
     r, shas = repo([("base", {"a.txt": "1"}), ("next", {"a.txt": "2"})])
     g = lambda *a: subprocess.run(["git", *a], cwd=r, capture_output=True, text=True, check=True)
-    runs = r / ".git" / "aldente" / "afk"
-    g("worktree", "add", "-q", "-b", "afk/today", str(runs / "wt-afk-today"), shas[0])
-    g("worktree", "add", "-q", "-b", "loop/feat", str(runs / "wt-loop-feat"), shas[0])
+    run_wt = lambda b: tempfile.mkdtemp(prefix=afk.RUN_WT + b.replace("/", "-") + "-")
+    g("worktree", "add", "-q", "-b", "afk/today", run_wt("afk/today"), shas[0])
+    g("worktree", "add", "-q", "-b", "loop/feat", run_wt("loop/feat"), shas[0])
     g("branch", "afk/old", shas[0])
     g("worktree", "add", "-q", str(Path(tempfile.mkdtemp()) / "review"), "afk/old")
     watch = afk.finished_runs(r)
@@ -246,6 +254,7 @@ if [ "$1" = repo ]; then
   printf '%s\\n' '{"nameWithOwner":"example/example","defaultBranchRef":{"name":"main"}}'
   exit 0
 fi
+case "$2" in */rules/branches/*) printf '%s\\n' "$GH_RULES"; exit 0;; esac
 printf '%s\\n' "$GH_BODY"
 exit "$GH_CODE"
 """
@@ -267,7 +276,7 @@ def map_problems(root, out, rc, note, pause="(none)"):
     return [k for k, v in bad.items() if v]
 
 
-def with_gh(root, body, code):
+def with_gh(root, body, code, rules="[]"):
     bin_dir = Path(tempfile.mkdtemp())
     (bin_dir / "gh").write_text(GH)
     (bin_dir / "gh").chmod(0o755)
@@ -275,12 +284,14 @@ def with_gh(root, body, code):
     os.environ["PATH"] = str(bin_dir) + os.pathsep + old
     os.environ["GH_BODY"] = body
     os.environ["GH_CODE"] = code
+    os.environ["GH_RULES"] = rules
     try:
         return captured(onboard.run, root, config.load(root))
     finally:
         os.environ["PATH"] = old
         os.environ.pop("GH_BODY", None)
         os.environ.pop("GH_CODE", None)
+        os.environ.pop("GH_RULES", None)
 
 
 def check_repo_map(fail):
@@ -301,13 +312,16 @@ def check_repo_map(fail):
         os.environ["PATH"] = old
     problems += map_problems(r, out, rc, "branch protection: skipped (gh not on PATH)", "deploy")
     subprocess.run(["git", "remote", "add", "origin", "https://github.com/example/example"], cwd=r, check=True)
-    for body, code, note in (
-        ('{"message":"Branch not protected","status":"404"}', "1", "WARN branch protection: main has no branch protection and no required status check."),
-        ('{"message":"Requires authentication","status":"401"}', "1", "branch protection: skipped (could not read branch protection)"),
-        ('{"required_status_checks":{"contexts":[]}}', "0", "WARN branch protection: main has no required status check."),
-        ('{"required_status_checks":{"checks":[{"context":"selfcheck"}]}}', "0", "branch protection: main requires selfcheck"),
+    unprotected, ruleset = '{"message":"Branch not protected","status":"404"}', '[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"selfcheck"}]}}]'
+    for body, code, note, rules in (
+        (unprotected, "1", "WARN branch protection: main has no branch protection and no required status check.", "[]"),
+        ('{"message":"Requires authentication","status":"401"}', "1", "branch protection: skipped (could not read branch protection)", "[]"),
+        ('{"message":"Not Found","status":"404"}', "1", "branch protection: skipped (could not read branch protection)", "[]"),
+        ('{"required_status_checks":{"contexts":[]}}', "0", "WARN branch protection: main has no required status check.", "[]"),
+        ('{"required_status_checks":{"checks":[{"context":"selfcheck"}]}}', "0", "branch protection: main requires selfcheck", "[]"),
+        (unprotected, "1", "branch protection: main requires selfcheck", ruleset),
     ):
-        rc, out = with_gh(r, body, code)
+        rc, out = with_gh(r, body, code, rules)
         problems += map_problems(r, out, rc, note, "deploy")
     if problems:
         fail("E10", f"aldente onboard map: {problems}; sample {out[:500]!r}")
@@ -336,15 +350,40 @@ def check_metrics(fail):
     g("add", "-A")
     g("commit", "-qm", "snaps")
     g("commit", "--allow-empty", "-qm", "fix: note", "-m", "This reverts commit abcdef0")
+    g("checkout", "-qb", "side")
+    g("commit", "--allow-empty", "-qm", "side work")
+    g("checkout", "-q", "main")
+    g("merge", "-q", "--no-ff", "-m", "Revert-looking merge: Revert side", "side")
     span = f"{shas[0]}..HEAD"
     rc, out = captured(metrics.run, r, span)
     rc0, out0 = captured(metrics.run, r, "HEAD..HEAD")
     rc1, _ = captured(metrics.run, r, "no-such-rev")
-    want = f"range: {span}\ncommits: 8\nreverts: 2/8\nover 200 lines: 2/8\nmixed dependency and code: 2/8\n"
+    want = f"range: {span}\ncommits: 9\nreverts: 2/9\nover 200 lines: 2/9\nmixed dependency and code: 2/9\n"
     if rc or out != want or rc0 or "commits: 0\nreverts: 0/0\nover 200 lines: 0/0\nmixed dependency and code: 0/0\n" not in out0 or rc1 == 0:
         fail("E10", f"aldente metrics: want {want!r} and an empty range and a bad range; got {out!r} {out0!r} rc1={rc1}")
 
 
+def check_owner(fail):
+    """aldente own passes a brief only when every section says something sure and each evidence item resolves."""
+    import owner
+    r, shas = repo([("base", {"cli.py": "def main():\n    pass\n"})])
+    good = {n: (f"the {n} line", [f'person: "{n} as I said it"']) for n in owner.SECTIONS}
+    good["what"] = ("a CLI that turns bank exports into reports", ["cli.py:2", f"commit {shas[0][:9]}", "ran: python3 cli.py -> ok"])
+
+    def verdict(**change):
+        secs = {n: v for n, v in dict(good, **change).items() if v}
+        (r / ".aldente").mkdir(exist_ok=True)
+        (r / ".aldente" / "owner.toml").write_text("".join(f"[{n}]\nsays = {json.dumps(s)}\nevidence = {json.dumps(e)}\n" for n, (s, e) in secs.items()))
+        return captured(owner.run, r)
+    cases = {"complete": (verdict(), 0, "ready"), "guess": (verdict(who=("probably students", good["who"][1])), 1, "reads as a guess"),
+             "past the end": (verdict(what=("a CLI", ["cli.py:9"])), 1, "past the end"), "missing": (verdict(heading=None), 1, "heading: says nothing"),
+             "no commit": (verdict(why=("money", ["commit deadbeef1"])), 1, "not a commit"), "no evidence": (verdict(state=("works", [])), 1, "no evidence"),
+             "outside": (verdict(limits=("no deploys", ["../x.py:1"])), 1, "outside the repo")}
+    wrong = [k for k, ((rc, out), want_rc, want) in cases.items() if rc != want_rc or want not in out]
+    if wrong:
+        fail("E10", f"aldente own: wrong verdict for {wrong}")
+
+
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_agent_commands, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics, check_owner):
         check(fail)
