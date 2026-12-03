@@ -356,7 +356,7 @@ def check_afk_loop(fail):
 
 
 def check_cicd(fail):
-    """Each evals/cicd.toml case fires exactly its checks, every check fires somewhere."""
+    """Each evals/cicd.toml case fires exactly its checks, every check fires somewhere, and the printed template only lacks pins."""
     def audit(files):
         with tempfile.TemporaryDirectory() as d:
             for rel, text in files.items():
@@ -372,4 +372,9 @@ def check_cicd(fail):
             fail("E9", f"cicd case '{c['name']}': want {sorted(c['expect'])}, got {got}")
     for name in set(re.findall(r'(?:fail|warn)\("([\w-]+)"', (PACK / "scripts" / "aldente" / "cicd.py").read_text())) - fired:
         fail("L11", f"cicd check {name} has no case in evals/cicd.toml where it fires")
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "package.json").write_text('{"scripts": {}}')
+        printed = audit({"package.json": "{}", ".github/workflows/ci.yml": cicd.template(d)})
+    if printed != ["pinned"]:
+        fail("E9", f"aldente cicd --print writes a workflow its own audit flags beyond pins: {printed}")
     return len(data)

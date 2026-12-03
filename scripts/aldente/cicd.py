@@ -1,13 +1,15 @@
-"""`aldente cicd`: audit GitHub Actions workflows for slop and holes (aldente-cicd).
+"""`aldente cicd`: audit GitHub Actions workflows for slop and holes, or print a lean one for this repo (aldente-cicd).
 Line-based on purpose: stdlib has no YAML parser, and every check here needs only indentation and keys."""
 import json
 import re
+import subprocess
 from dataclasses import dataclass, field
 from math import prod
 from pathlib import Path
 
 import patterns as P
 
+PACK = Path(__file__).resolve().parents[2]
 KEY = re.compile(r"^(\s*)(?:- )?([\w.-]+):\s*(.*?)\s*$")
 USES = re.compile(r"^\s*(?:- )?uses:\s*['\"]?([^\s'\"#]+)")
 RUN = re.compile(r"^(\s*)(?:- )?run:\s*(.*?)\s*$")
@@ -214,7 +216,68 @@ def audit(root):
     return [f for wf in wfs for check in PER_WORKFLOW for f in check(wf, root)] + across(wfs), len(wfs)
 
 
-def run(root):
+def pack_source():
+    """owner/repo and the commit of this pack, so a generated workflow runs the same referee at a pinned commit."""
+    git = lambda *a: subprocess.run(["git", "-C", str(PACK), *a], capture_output=True, text=True).stdout.strip()
+    m = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", git("remote", "get-url", "origin"))
+    return (m.group(1) if m else "<owner>/aldente"), (git("merge-base", "HEAD", "origin/HEAD") or git("rev-parse", "HEAD") or "<commit>")
+
+
+def setup_steps(root):
+    root = Path(root)
+    if (root / "package.json").exists():
+        pm = "pnpm" if (root / "pnpm-lock.yaml").exists() else "yarn" if (root / "yarn.lock").exists() else "npm"
+        version = "node-version-file: .nvmrc" if (root / ".nvmrc").exists() else "node-version: lts/*"
+        pre = ["      - uses: pnpm/action-setup@v4"] if pm == "pnpm" else []
+        install = {"npm": "npm ci", "pnpm": "pnpm install --frozen-lockfile", "yarn": "yarn install --immutable"}[pm]
+        return pre + [f"      - uses: actions/setup-node@v6\n        with: {{ {version}, cache: {pm} }}", f"      - run: {install}"]
+    if (root / "pyproject.toml").exists() or (root / "requirements.txt").exists():
+        install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
+        pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else ['      - uses: actions/setup-python@v6\n        with: { python-version: "3.12", cache: pip }']
+        return pre + [f"      - run: {install}"]
+    if (root / "go.mod").exists():
+        return ["      - uses: actions/setup-go@v6\n        with: { go-version-file: go.mod }"]
+    if (root / "Cargo.toml").exists():
+        return ["      - uses: actions-rust-lang/setup-rust-toolchain@v1"]
+    return []
+
+
+def template(root):
+    repo, commit = pack_source()
+    head = """name: ci
+on:
+  pull_request:
+  push: { branches: [main] }
+  merge_group:
+  schedule: [{ cron: "17 3 * * *" }]
+permissions: {}
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 0 }
+"""
+    tail = f"""      - uses: actions/checkout@v6
+        with: {{ repository: {repo}, ref: {commit}, path: .aldente, persist-credentials: false }}
+      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"
+        env:
+          BASE_SHA: ${{{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}}}
+"""
+    return head + "".join(s + "\n" for s in setup_steps(root)) + tail
+
+
+def run(root, print_template=False):
+    if print_template:
+        print(template(root), end="")
+        print("next: save as .github/workflows/ci.yml (protected: add Justification:), run `pinact run` to pin every uses: to a SHA, then `aldente cicd`.",
+              file=__import__("sys").stderr)
+        return 0
     lines, n = audit(root)
     for line in lines:
         print(line)
