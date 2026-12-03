@@ -204,31 +204,44 @@ def missing_ci_line(text, files, ran=True):
             'A sentence such as "all green" does not count.')
 
 
+def question_problems(text):
+    return [f"STOP-QUESTION [A6]: '{q[:120]}'. If the answer is a fact, find it; if the work is reversible, decide and say Decided:. Only an A4, A5 or A8 call may be asked, on one line: `Decision needed (A4:<item>|A5:<kind>|A8:stuck): <question> default: <pick>`."
+            for q in questions(text)[:3]]
+
+
+def slop_problems(text):
+    try:
+        found = [f for f in slop.scan("text", "<reply>", list(enumerate(FENCE.sub("", text).split("\n"), 1))) if f[5]][:3]
+    except (OSError, ValueError) as e:
+        return [f"aldente slop could not run on the reply ({e})"]
+    return [f"STOP-SLOP [Z]: {f[3]} at reply line {f[2]}. {f[4]}" for f in found]
+
+
+def tree_problems(root, cfg, text):
+    """A changed tree needs ci evidence and a clean guard, unless the hook already found this exact tree green."""
+    try:
+        if gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() != "true":
+            return []
+        digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
+        cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
+        if not files or (cache.exists() and cache.read_text() == digest):
+            return []
+        problems = list(filter(None, [missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))]))
+        blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
+        problems += [l for l in lines if " FAIL " in l]
+        if not blocked:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(digest)
+        return problems
+    except Exception as e:
+        return [f"aldente guard could not run ({type(e).__name__}: {e}). Run `aldente ci` yourself and report the result."]
+
+
 def stop(event, root, cfg):
     if event.get("stop_hook_active"):
         return 0
-    problems = []
     text = event.get("last_assistant_message") or last_assistant_text(event.get("transcript_path", ""))
-    for q in questions(text or "")[:3]:
-        problems.append(f"STOP-QUESTION [A6]: '{q[:120]}'. If the answer is a fact, find it; if the work is reversible, decide and say Decided:. Only an A4, A5 or A8 call may be asked, on one line: `Decision needed (A4:<item>|A5:<kind>|A8:stuck): <question> default: <pick>`.")
-    try:
-        for f in [f for f in slop.scan("text", "<reply>", list(enumerate(FENCE.sub("", text or "").split("\n"), 1))) if f[5]][:3]:
-            problems.append(f"STOP-SLOP [Z]: {f[3]} at reply line {f[2]}. {f[4]}")
-    except (OSError, ValueError) as e:
-        problems.append(f"aldente slop could not run on the reply ({e})")
-    try:
-        if gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() == "true":
-            digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
-            cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
-            if files and not (cache.exists() and cache.read_text() == digest):
-                problems.extend(filter(None, [missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))]))
-                blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
-                problems += [l for l in lines if " FAIL " in l]
-                if not blocked:
-                    cache.parent.mkdir(parents=True, exist_ok=True)
-                    cache.write_text(digest)
-    except Exception as e:
-        problems.append(f"aldente guard could not run ({type(e).__name__}: {e}). Run `aldente ci` yourself and report the result.")
+    problems = question_problems(text or "") + slop_problems(text or "") + tree_problems(root, cfg, text)
     if problems:
         print(json.dumps({"decision": "block", "reason": "aldente found problems before ending the turn:\n" + "\n".join(problems)}))
     return 0
