@@ -24,7 +24,8 @@ description: Core working rules for any coding task in any language. Decide and 
 |---|---|
 | new module, changed exports, signature, schema or wire format | aldente-design |
 | real-world rules (money, time, health, law, logistics, games) or anything a person fills in or looks at | aldente-product |
-| writing or changing tests, CI or hooks, any red check | aldente-verify |
+| writing or changing tests or hooks, any red check | aldente-verify |
+| writing, generating, reviewing or cleaning up CI/CD workflows or pipelines | aldente-cicd |
 | the change touches screens, components, styles or a flow a user clicks through | aldente-ui-tester |
 | a NORMAL or LARGE change has passed its own checks | nonna |
 | writing a chat reply, review text or final report | capisci |

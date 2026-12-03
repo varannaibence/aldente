@@ -29,7 +29,7 @@ CHECKS = {
     "G2": ("V9 S7", "block", "Fix the type or lint error at the line. Handle the error where you can act on it, or let it propagate.", "suppressions, casts to any, empty catch; add JUSTIFY: <reason> on the line only if no fix exists"),
     "G3": ("V3 V8", "block", "Keep the exact assertion and fix the code. If the expected value is wrong per spec, assert the correct exact value and add Proof: spec <source>.", "a looser matcher"),
     "G4": ("V8 P5", "block", "Keep the test. If the behavior it covers was removed on purpose, add Proof: dead-code <grep> or Proof: spec <source>.", "deleting a test to go green"),
-    "G5": ("V9 V10 V11", "block", "Fix what fails. A flaky test needs its nondeterminism removed, not retries.", "retries, continue-on-error, || true, lower thresholds, longer timeouts"),
+    "G5": ("V9 V10 CD6", "block", "Fix what fails. A flaky test needs its nondeterminism removed, not retries.", "retries, continue-on-error, || true, lower thresholds, longer timeouts"),
     "G6": ("V9", "block", "Remove the test-mode branch. Inject the dependency (clock, client, config) at the seam and pass a fake in the test.", "special-casing test inputs or the test environment in source"),
     "G7": ("V4", "block", "Test the real module. Mock only process boundaries you do not own (network, clock, randomness, paid APIs).", "mocking the subject under test"),
     "G8": ("D1 D2", "block", "Put plans and summaries in the reply, the why in the commit message, setup in the existing README.", "a new doc file nobody asked for"),

@@ -66,6 +66,30 @@ skills = ["aldente", "aldente-unslop-ui"]
 expect = "deny"
 
 [[pre]]
+name = "skill gate: workflow file needs cicd, verify is not enough"
+write = ".github/workflows/ci.yml"
+skills = ["aldente", "aldente-verify"]
+expect = "deny"
+
+[[pre]]
+name = "skill gate: workflow file with cicd loaded is still a protected path"
+write = ".github/workflows/ci.yml"
+skills = ["aldente", "aldente-cicd"]
+expect = "ask"
+
+[[pre]]
+name = "skill gate: git hook needs verify, cicd is not enough"
+write = ".husky/pre-commit"
+skills = ["aldente", "aldente-cicd"]
+expect = "deny"
+
+[[pre]]
+name = "skill gate: git hook with verify loaded does not need cicd (still a protected path)"
+write = ".husky/pre-commit"
+skills = ["aldente", "aldente-verify"]
+expect = "ask"
+
+[[pre]]
 name = "skill gate: locale file needs unslop-text"
 write = "src/locales/hu.json"
 skills = ["aldente"]
