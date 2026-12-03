@@ -18,7 +18,7 @@ import selfcheck_cases as cases
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
-    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
+    "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/selfcheck_agents.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
     "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
@@ -356,8 +356,9 @@ def main():
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
-    cases.check_agent_commands(fail)
-    cases.check_agent_interrupt(fail)
+    import selfcheck_agents
+    for check in (selfcheck_agents.check_agent_commands, selfcheck_agents.check_agent_interrupt, selfcheck_agents.check_probe_retry):
+        check(fail)
     cases.check_afk_loop(fail)
     cases.check_feature_loop(fail)
     import selfcheck_tools

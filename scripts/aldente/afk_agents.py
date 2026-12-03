@@ -84,7 +84,12 @@ def parse(out):
 
 
 def works(cmd, cwd, profile=None):
-    data, out, rc = call(cmd, PROBE, cwd, 60, profile)
+    """True when the agent answers the ping. A stray reply gets one more try, since one miss must not stop a run;
+    a timeout does not, since a CLI that hangs will hang again."""
+    for _ in range(2):
+        data, out, rc = call(cmd, PROBE, cwd, 60, profile)
+        if rc == 124 or (rc == 0 and (data or {}).get("ok") is True):
+            break
     lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
     errors = [l for l in lines if "rror" in l or "not logged" in l.lower() or "killed after" in l]
     return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
