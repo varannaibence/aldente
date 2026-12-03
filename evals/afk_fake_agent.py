@@ -103,6 +103,8 @@ PLANS = {
 if "ROLE: PING" in brief:
     reply({"ok": True})
 elif "ROLE: SCOUT" in brief:
+    if os.environ.get("FAKE_SCOUT_DIR") and "AI-sounding" in brief:
+        time.sleep(600)  # one scout hangs; the round must not wait the whole --timeout for it
     overlap()
     reply({"candidates": [
         {"title": "add() subtracts instead of adding", "kind": "bug", "evidence": "calc.py:2 returns a - b", "value": 5, "risk": 1, "size": 6},

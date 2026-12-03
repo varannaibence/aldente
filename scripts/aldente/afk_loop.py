@@ -33,6 +33,7 @@ ARGS = [
 ]
 LENSES = ["bugs a user would hit, with a failing input", "red, flaky or missing tests for recent changes",
           "quality hotspots from the scout output (nesting, length, duplication)", "AI-sounding copy and UI slop, referenced TODOs, dead code"]
+SCOUT_SHARE = 3  # a scout only reads, so it gets a third of --timeout: one hung scout held a real round for 30 minutes
 BRIEFS = json.loads((PACK / "data" / "afk-briefs.json").read_text())
 
 
@@ -112,7 +113,9 @@ def scout(ctx):
 
     def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
-        return agent(ctx, cmd, BRIEFS["scout"].format(lens=LENSES[i], machine=machine[-4000:]), ctx.wt)
+        brief = BRIEFS["scout"].format(lens=LENSES[i], machine=machine[-4000:])
+        data, out, rc = ag.call(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        return (data if rc == 0 else None), out
 
     with ThreadPoolExecutor(len(LENSES)) as pool:
         replies = list(pool.map(ask, range(len(LENSES))))
@@ -126,6 +129,8 @@ def scout(ctx):
         found += [dict(c, lens=lens) for c in data["candidates"] if isinstance(c, dict)]
     if not answered:
         raise SystemExit("no scout gave a usable answer: " + "; ".join(errors[:2]))
+    for e in errors:
+        print(f"WARN a scout gave no usable answer: {e}", file=sys.stderr)
     return afk.rank((qa.monkey_candidates(ctx) if ctx.qa else []) + found)
 
 
