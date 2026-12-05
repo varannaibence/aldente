@@ -246,11 +246,13 @@ def build_once(ctx, cand, feedback, checks):
 
 
 def judged(ctx, cand, checks):
-    """QA in the running app, then code review, on the committed change. Returns (feedback or None, rejected)."""
+    """CI, QA, and review of the committed change. Returns (feedback or None, rejected)."""
+    rc, ci_out = ci_check(ctx)
+    if rc:
+        return "aldente ci failed after commit:\n" + ci_out[-3000:], True
     problems, verdict = qa.check(ctx, BRIEFS, checks) if ctx.qa else ([], True)
     if problems:
         return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
-    _, ci_out = ci_check(ctx)
     valid, blocking = review(ctx, cand, ci_out)
     if not valid:
         return "no reviewer gave a verdict", False

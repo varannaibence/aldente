@@ -9,6 +9,7 @@ import qa
 import skillgate
 import slop
 from config import match
+from owner import BRIEF
 import patterns as P
 
 QUESTION_TAG = re.compile(r"Decision needed \((A4:[^)]+|A5:(copy|pricing|scope|legal|safety)|A8:stuck)\):.*default:", re.I | re.S)
@@ -257,9 +258,19 @@ def prompt(event, root, cfg, router_md):
     return 0
 
 
-def session_start(skill_md):
+def session_start(root, cfg, skill_md):
+    branch = gitdiff.git(root, "symbolic-ref", "--quiet", "--short", "HEAD", check=False).strip()
+    if not branch:
+        branch = "detached " + gitdiff.git(root, "rev-parse", "--short", "HEAD").strip()
+    source = root / "aldente.toml" if cfg["_found"] else "defaults"
+    lines = [f"Aldente repo: {root} [{branch}]", f"Config: {source}", f"Skill gate: {cfg['skills']['gate']}"]
+    if cfg.get("_error"):
+        lines.append(f"{cfg['_error']}. Using defaults.")
+    if (root / BRIEF).is_file():
+        lines.append(f"Owner brief: {BRIEF}. Run `aldente own` to check it before taking over this repo.")
     text = Path(skill_md).read_text()
     m = re.search(r"## Non-negotiables\n(.*?)\n## Startup\n(.*?)\n## ", text, re.S)
     if m:
-        print("aldente is active. Edit and Write stay denied until the aldente skill is loaded with the Skill tool; load it before the first edit.\n" + m.group(1).strip() + "\n" + m.group(2).strip())
+        lines.extend([m.group(1).strip(), m.group(2).strip()])
+    print("\n".join(lines))
     return 0

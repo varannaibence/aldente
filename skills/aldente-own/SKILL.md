@@ -1,32 +1,40 @@
 ---
 name: aldente-own
-description: Take over a whole repository as its owner. Map mode first fills an evidence-backed brief (what it is, for whom, why, current state, direction, limits) until `aldente own` passes; owner mode then picks the next bets and ships them through the pack's stages and gates. Use when the person hands the repo over, says to take it over, or to keep developing it as if it were yours.
+description: Take ownership of a repository. Read its product brief, try the key user flows in the running app, and turn reproduced bugs or confirmed missing features into checked changes. Use when the person hands over a repo, asks you to keep developing it, or asks what functionality is broken or missing.
 ---
 
 # aldente-own
 
 Two modes. **Map mode** runs until `aldente own` passes: the agent learns the repo and writes the brief in `.aldente/owner.toml`. **Owner mode** starts when the person hands the repo over: the agent chooses what to build next and builds it, with every gate of the pack still in force.
 
-`aldente own` exits 1 and lists the gaps while any section is empty, reads as a guess ("probably", "talán", a question mark), or cites evidence that does not resolve. Evidence is `file:line`, `commit <sha>`, `ran: <command> -> <output line>`, or `person: "<their words>"`.
+If the person only asks what is broken or missing, try the app and report the findings. Start implementation when the person hands the repo over.
+
+`aldente own` checks `.aldente/owner.toml` and lists missing or invalid brief fields. Evidence can reference `file:line`, `commit <sha>`, `ran: <command> -> <output line>`, or `person: "<their words>"`. Run the app and checks to establish what works today.
 
 ## Rules
 
 - OW1 Run `aldente own` before the first change. No brief, or any gap: map mode. In map mode write no product code; reading, running, and writing the brief are the work.
-- OW2 Fill the brief from the repo first: aldente-map (T1, T2), `aldente onboard` when there is no `aldente.toml`, the last 50 commits and merged PRs for why things changed, the issues and TODOs, and one real run of the app and the tests. Each `says` line gets the evidence that settled it.
+- OW2 Fill the brief from the repo first. Use aldente-map (T1, T2), version history, issues, and actual app and test runs. Use `aldente onboard` when there is no `aldente.toml`. Each `says` line gets the evidence that settled it.
 - OW3 What the repo cannot tell (who it is for, what matters most, where it goes next, what is off-limits) goes to the person once: one `Decision needed (A5:scope)` line per gap, at most 5, each with the default the evidence supports (N1, A6). Their answer is evidence as `person: "<their words>"`.
 - OW4 A section stays a gap until it is sure. "Probably students" is a gap; "students of one course, 40 sign-ins a week" with `ran:` output is not. Never fill a gap with a guess to make the check pass.
 - OW5 Owner mode starts when `aldente own` passes and the person hands over ("take it", "vedd át"). From then on pick and build without asking for reversible work (A1, A3).
 - OW6 Keep up to 5 `[[bet]]` entries, best first: each with why it matters to the people in `who`, evidence (a failing check, a gap against `heading`, a complaint), and a size of 400 changed lines or fewer. Drop a bet that breaks `limits` or points away from `heading`.
-- OW7 Every bet goes through the pack: size routing and stages, `aldente ci` green, nonna on NORMAL and LARGE. A feature runs as `aldente loop`, small fixes as an afk run, parallel work per aldente-team. Owning the repo widens what you pick, never what you skip.
+- OW7 Follow the pack's stages for each bet. Fix a reproduced bug with the normal red-green workflow. Send a scoped feature to `aldente loop` with its observable acceptance checks. Before handing over either change, run `aldente ci` and use nonna for NORMAL and LARGE changes.
 - OW8 Owner limits stay A4: no push or merge to the default branch, no deploy, no `aldente.toml` edit, no paid or copyleft dependency, nothing in `limits`. The person keeps the merge.
 - OW9 Health outranks features: a red or flaky check, a vulnerable dependency, a slipping perf or quality ratchet goes to the top of the bets (aldente-verify, aldente-security, aldente-perf).
 - OW10 Keep the brief true. A change that makes a line wrong fixes that line in the same diff (D3). A request that contradicts `heading` sends that one section back to map mode and one A5 question.
 - OW11 Report each work block per capisci: what you chose as owner and why, each kept commit with its revert command, what waits for the person, and the next bet.
 
+## Try the app
+
+- OW12 Pick up to three important flows for the users in `who`. Start with the brief's `[[journey]]` entries. When none exist, use product goals, feedback, or tests to pick flows.
+  Run the app with its documented commands and use aldente-ui-tester for web or mobile. For other projects, call the real CLI or API. Use disposable test data for writes. Record blockers and move to the next flow.
+  Record the steps, expected and observed results, and reproducible evidence. Repeat a suspected bug from the same starting state. For a missing feature, cite the observed gap and the product intent or request that establishes the need. Keep unconfirmed ideas in the report until evidence supports a `[[bet]]`.
+
 ## Don't
 
-- Writing code from the README alone, before `aldente own` passes.
-- "Who: probably developers" in the brief, or a `ran:` line for a command nobody ran.
+- Writing product code before `aldente own` passes and the person hands over the repo.
+- Marking a flow as tested when an existing green test never exercised it.
 - Fifteen questions to the person, or questions the git log answers.
 - Merging your own branch because you own the repo, or rewriting a module on taste (P2).
 
@@ -52,6 +60,11 @@ Decision needed (A5:scope): what comes next? default: more bank formats, from is
 says = "the author and two friends, for their own budgets"
 evidence = ['person: "csak mi hárman használjuk"', "commit 4f2a9c1"]
 
+[[journey]]
+title = "Import a bank statement"
+steps = ["Open Import", "Upload a sample export", "Reload the report"]
+expect = ["The imported transactions remain in the report"]
+
 [[bet]]
 title = "CSV import for OTP Bank"
 why = "two of the three users bank there and import by hand today"
@@ -59,10 +72,9 @@ evidence = ["tests/test_import.py:41", 'person: "az OTP-s exportot kézzel máso
 size = 120
 ```
 
-`aldente own` prints `ready`, the person says "vedd át", and bet 1 starts as `aldente loop "OTP Bank CSV import: ..."`.
+`aldente own` prints `ready`. The person says "vedd át". Try the import with the sample export and record what happens on reload. If the agreed OTP Bank format is missing, give `aldente loop` the sample and the expected report rows.
 
 ## Done when
 
-- `aldente own` passes, and the person handed the repo over.
-- Each shipped bet went through its stages, with `aldente ci` green and its revert command in the report.
-- The brief matches the repo after the last change.
+- Each selected flow has an observed result or a specific blocker. Each chosen bet has a reproducible failure or an observed gap backed by the product goal.
+- After handover, `aldente own` passes. Each shipped bet has green `aldente ci` results and a revert command. The brief matches the repo after the last change.

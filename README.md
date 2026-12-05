@@ -41,7 +41,7 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
-| `aldente-own` | `/aldente-own`: take a repo over. Map mode until `aldente own` finds every brief line backed by evidence, then owner mode picks and ships the next bets through the stages |
+| `aldente-own` | `/aldente-own` tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
 | `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
 
 ## Install
@@ -51,11 +51,11 @@ request -> aldente route (TINY | NORMAL | LARGE)
 ./install.sh ~/.codex/skills      # or any other skills dir
 ```
 
-The installer prints the hook block for `~/.claude/settings.json`. It never edits settings itself.
+The installer prints the hook block. Add it to `~/.claude/settings.json` for all your Claude sessions or to `.claude/settings.json` in each repo where you want the hooks. The installer leaves settings files to you.
 
 | Hook | What it does |
 |---|---|
-| SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
+| SessionStart | reports the active Git root, branch, config, and skill gate mode. Provides the core rules and points to the owner brief when it exists |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
 | Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from a full `aldente ci` run on the current tree (a typed line, or one from before the last edit, does not count). A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
@@ -65,6 +65,8 @@ Why a gate: a hook cannot load a skill, and models skip advisory text (community
 Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
 
 ## Per project
+
+Start Claude in each repo's directory when you use Aldente across terminals. Each session reads `aldente.toml` from its own Git root.
 
 Nothing is required: commands are inferred from `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod` or a `Makefile`. `aldente init` pins them in `aldente.toml`:
 
@@ -126,7 +128,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
 | `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
-| `aldente own` | checks `.aldente/owner.toml`, the owner brief: lists each gap (empty, a guess, evidence that does not resolve), or says the repo is ready to hand over |
+| `aldente own` | checks `.aldente/owner.toml`, including optional `[[journey]]` entries with `title`, `steps`, and `expect`. Use `/aldente-own` in Claude to try those flows in the app |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
 | `aldente cicd [--print]` | audits GitHub Actions workflows for escape hatches, injection, moving tags, echo-only steps, oversized matrices and repeated jobs, or prints a lean `ci.yml` |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |
