@@ -356,7 +356,8 @@ def main():
     check_seed()
     check_commit_sizes()
     import selfcheck_agents
-    for check in (selfcheck_agents.check_agent_commands, selfcheck_agents.check_agent_interrupt, selfcheck_agents.check_probe_retry,
+    for check in (selfcheck_agents.check_agent_commands, selfcheck_agents.check_runner_selection, selfcheck_agents.check_runner_output,
+                  selfcheck_agents.check_agent_interrupt, selfcheck_agents.check_probe_retry,
                   selfcheck_agents.check_goals):
         check(fail)
     cases.check_afk_loop(fail)

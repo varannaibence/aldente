@@ -248,7 +248,7 @@ def check_ui_serve_cwd(fail):
         fail("E10", f"ui serve should start in the repo root for audit and monkey, got {seen}")
 
 
-SKILL_LINE = "Skills stay global. The skill gate loads them. Do not copy skills into this repo."
+SKILL_LINE = "Run `aldente context` before editing. Load other skills by name or read them with `aldente context <skill>`."
 GH = """#!/bin/sh
 if [ "$1" = repo ]; then
   printf '%s\\n' '{"nameWithOwner":"example/example","defaultBranchRef":{"name":"main"}}'

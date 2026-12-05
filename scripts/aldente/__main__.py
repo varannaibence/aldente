@@ -26,6 +26,7 @@ import gitdiff
 import feature_loop
 import debug_bisect
 import hooks
+import project_context
 import llm_evals
 import onboard
 import owner
@@ -37,6 +38,7 @@ import metrics
 import init
 
 PACK = Path(__file__).resolve().parents[2]
+SKILLS = PACK / "skills"
 UI = (".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".sass", ".less", ".html", ".astro", ".swift", ".dart", ".erb", ".jinja", ".j2", ".twig", ".blade.php", ".xaml")
 UI_PATH = ("/res/layout", "/views/", "/screens/", "/components/", "/ui/", "Compose", "Screen.kt", "View.kt", "Activity.kt")
 RISK = {
@@ -152,15 +154,18 @@ def _hook(a):
     root = Path(top) if top else cwd
     cfg = config.load(root, infer=False)
     if a.event == "session-start":
-        return hooks.session_start(root, cfg, PACK / "skills" / "aldente" / "SKILL.md")
+        return hooks.session_start(root, cfg, SKILLS / "aldente" / "SKILL.md")
     if a.event == "prompt":
-        return hooks.prompt(event, root, cfg, PACK / "skills" / "aldente" / "SKILL.md")
+        return hooks.prompt(event, root, cfg, SKILLS / "aldente" / "SKILL.md")
     return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, cfg)
 
 
 BASE = [("--base", {})]
 PROOF = [("--proof", {"default": "", "help": "extra text with Proof:/Justification: lines"})]
 COMMANDS = {
+    "context": ("show repository context and a skill's instructions for any coding agent",
+                lambda a, r, c, b: project_context.show(r, c, SKILLS / a.skill / "SKILL.md"),
+                [("skill", {"nargs": "?", "default": "aldente", "choices": sorted(p.parent.name for p in SKILLS.glob("*/SKILL.md"))})]),
     "guard": ("scan the diff for cheats and bloat", _guard, BASE + PROOF + [("--diff", {"help": "scan a unified diff file instead of git"})]),
     "ci": ("guard, quality, then the project commands, fail-fast", _ci, BASE + PROOF + [("--only", {}), ("--fast", {"action": "store_true", "help": "guard, quality, lint and typecheck only"})]),
     "route": ("size the change and list stages and risk checks", lambda a, r, c, b: route(r, c, b), BASE),
@@ -219,7 +224,7 @@ def main(argv=None):
         return a.handler(a)
     root = root_dir()
     cfg = config.load(root)
-    if cfg.get("_error"):
+    if cfg.get("_error") and a.cmd != "context":
         print(f"WARN {cfg['_error']}", file=sys.stderr)
     return a.handler(a, root, cfg, getattr(a, "base", None) or cfg["project"]["base"])
 

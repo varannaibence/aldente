@@ -27,8 +27,8 @@ RUNNERS = [
 ]
 PROBE = 'ROLE: PING\nReply with exactly this and nothing else:\n```json\n{"ok": true}\n```'
 CANDIDATES = {
-    "builder": ["claude -p --permission-mode acceptEdits"],
-    "scouts": ["claude -p --permission-mode plan"],
+    "builder": ["claude -p --permission-mode acceptEdits", "codex exec --sandbox workspace-write -"],
+    "scouts": ["claude -p --permission-mode plan", "codex exec --sandbox read-only -"],
     "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
     "qa": ['claude -p --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
@@ -56,18 +56,20 @@ def call(cmd, prompt, cwd, timeout, profile=None):
     p = None
     try:
         p = subprocess.Popen(line, shell=True, cwd=cwd, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            out, _ = p.communicate(None if uses_file else prompt, timeout=max(1, timeout))
+            out, err = p.communicate(None if uses_file else prompt, timeout=max(1, timeout))
             rc = p.returncode
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)
-            out, rc = (p.communicate()[0] or "") + f"\n[killed after {timeout:.0f}s]", 124
+            out, err = p.communicate()
+            err += f"\n[killed after {timeout:.0f}s]"
+            rc = 124
     finally:
         if p and p.poll() is None:  # interrupted: the agent must not outlive the run
             os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
-    return parse(out), out, rc
+    return parse(out), "\n".join(part for part in (out, err) if part), rc
 
 
 def parse(out):
@@ -99,13 +101,13 @@ def _wanted(cfg, a, qa_on):
     """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
     conf = cfg.get("afk") or {}
     builder, qa = a.builder or conf.get("builder"), getattr(a, "qa", None) or conf.get("qa")
-    installed = [c for c in CANDIDATES["reviewers"] if shutil.which(shlex.split(c)[0])]
+    installed = {role: [c for c in cmds if shutil.which(shlex.split(c)[0])] for role, cmds in CANDIDATES.items()}
     wanted = {
-        "builder": [builder] if builder else CANDIDATES["builder"],
-        "scouts": a.scout or conf.get("scouts") or CANDIDATES["scouts"],
-        "reviewers": a.reviewer or conf.get("reviewers") or installed,
+        "builder": [builder] if builder else installed["builder"][:1],
+        "scouts": a.scout or conf.get("scouts") or installed["scouts"][:1],
+        "reviewers": a.reviewer or conf.get("reviewers") or installed["reviewers"],
     }
-    return dict(wanted, qa=[qa] if qa else CANDIDATES["qa"]) if qa_on else wanted
+    return dict(wanted, qa=[qa] if qa else installed["qa"]) if qa_on else wanted
 
 
 def choose(cfg, a, cwd, profile=None, qa_on=False):
@@ -121,7 +123,8 @@ def choose(cfg, a, cwd, profile=None, qa_on=False):
                 broken.append(f"{role} `{c}`: {tail[0][:160]}")
     missing = [r for r, cmds in chosen.items() if not cmds]
     if missing:
-        raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Fix or log in, then rerun:\n  " + "\n  ".join(broken))
+        detail = "\n  " + "\n  ".join(broken) if broken else ""
+        raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Set their commands in [afk] or log in to the selected CLI." + detail)
     for b in broken:
         print(f"WARN skipping {b}", file=sys.stderr)
     return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if qa_on else {}))

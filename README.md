@@ -41,17 +41,27 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
-| `aldente-own` | `/aldente-own` tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
+| `aldente-own` | tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
 | `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
 
 ## Install
 
 ```bash
-./install.sh                      # links skills into ~/.claude/skills, writes ~/.local/bin/aldente
-./install.sh ~/.codex/skills      # or any other skills dir
+./install.sh                     # ~/.agents/skills and the Claude Code skills directory
+./install.sh /path/to/skills      # choose one or more skill directories
 ```
 
-The installer prints the hook block. Add it to `~/.claude/settings.json` for all your Claude sessions or to `.claude/settings.json` in each repo where you want the hooks. The installer leaves settings files to you.
+The installer puts `aldente` in `~/.local/bin`. In each project, ask your agent to use the `aldente` skill. Clients that load [Agent Skills](https://agentskills.io/specification) can open the installed `SKILL.md` files. For an agent with shell access, this also works as a project instruction in `AGENTS.md` or its equivalent:
+
+```text
+Run aldente context before making changes.
+For product ownership or an app audit, also run aldente context aldente-own.
+Follow the skill instructions and run aldente ci before reporting changes.
+```
+
+### Claude Code hooks
+
+Run `aldente init --hooks` to print the optional Claude Code settings. Add them to `~/.claude/settings.json` for all sessions or to `.claude/settings.json` in specific projects.
 
 | Hook | What it does |
 |---|---|
@@ -66,7 +76,7 @@ Other pstack-style "any coding task" router skills compete with `aldente` for th
 
 ## Per project
 
-Start Claude in each repo's directory when you use Aldente across terminals. Each session reads `aldente.toml` from its own Git root.
+Start each agent in its repo's directory. `aldente context` shows the Git root, branch, config, and owner brief for that checkout.
 
 Nothing is required: commands are inferred from `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod` or a `Makefile`. `aldente init` pins them in `aldente.toml`:
 
@@ -105,11 +115,14 @@ url = "http://127.0.0.1:{port}/"
 
 Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 
+For unattended `afk` and `loop` runs, set the command for each role under `[afk]`. Use `builder`, `scouts`, `reviewers`, and `qa` when browser QA is enabled. Any non-interactive CLI can take these roles if it reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory. See the `aldente-afk` skill for the command contract.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `aldente ci [--only stage] [--fast]` | guard, then the project commands, fail-fast; a test that passes only on rerun is FLAKY red |
+| `aldente context [skill]` | shows the current checkout and the packaged skill instructions. The default skill is `aldente` |
 | `aldente guard [--diff file]` | scan base...working tree for cheats and bloat; only added lines count, moved lines are not new |
 | `aldente route` | size the change, list stages and risk checks |
 | `aldente slop [--strict] [paths\|-]` | AI-sounding prose and invented proof in copy, docs and UI strings; blocking patterns exit 1 |
@@ -128,7 +141,7 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
 | `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
-| `aldente own` | checks `.aldente/owner.toml`, including optional `[[journey]]` entries with `title`, `steps`, and `expect`. Use `/aldente-own` in Claude to try those flows in the app |
+| `aldente own` | checks `.aldente/owner.toml`, including optional `[[journey]]` entries with `title`, `steps`, and `expect`. To try the flows, load the `aldente-own` skill or run `aldente context aldente-own` |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
 | `aldente cicd [--print]` | audits GitHub Actions workflows for escape hatches, injection, moving tags, echo-only steps, oversized matrices and repeated jobs, or prints a lean `ci.yml` |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |

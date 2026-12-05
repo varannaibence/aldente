@@ -49,6 +49,19 @@ def check_session_config(fail):
         fail("E10", "session-start should report the diagnostic when it falls back from an invalid config")
 
 
+def check_context(fail):
+    root, _ = repo([("start", {"aldente.toml": '[skills]\ngate = "ask"\n', ".aldente/owner.toml": "", "src/app.py": "x = 1\n"})])
+    core = subprocess.check_output([*TOOL, "context"], cwd=root / "src", text=True)
+    own = subprocess.check_output([*TOOL, "context", "aldente-own"], cwd=root, text=True)
+    missing = subprocess.run([*TOOL, "context", "../own"], cwd=root, capture_output=True, text=True)
+    header = [f"Aldente repo: {root} [main]", f"Config: {root / 'aldente.toml'}"]
+    for output, skill in [(core, "aldente"), (own, "aldente-own")]:
+        if output.splitlines()[:2] != header or f"\nname: {skill}\n" not in output or "Skill gate:" in output:
+            fail("E10", f"context should show the same checkout and the packaged {skill} skill without hook policy")
+    if ".aldente/owner.toml" not in own or missing.returncode != 2 or missing.stdout:
+        fail("E10", "context should point to the owner brief and reject unknown skill names")
+
+
 def check_owner_journeys(fail):
     import owner
 
@@ -86,5 +99,5 @@ def check_committed_ci(fail):
 
 
 def check_all(fail):
-    for check in (check_session_start, check_session_config, check_owner_journeys, check_committed_ci):
+    for check in (check_session_start, check_session_config, check_context, check_owner_journeys, check_committed_ci):
         check(fail)
