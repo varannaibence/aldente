@@ -351,6 +351,7 @@ def main():
     rl = cases.check_rules(fail)
     cd = cases.check_cicd(fail)
     cases.check_lessons(fail)
+    cases.check_git_paths(fail)
     cases.check_monkey(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1")
     ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()

@@ -188,6 +188,15 @@ def check_rules(fail):
     return len(data)
 
 
+def check_git_paths(fail):
+    """Skills must not name a `.git/` path. Claude Code edits nothing under `.git`, so a worktree there built nothing
+    (8cc8233), and the loop skill still said the worktree lived there until 3926a61. A linked worktree's `.git` is a file."""
+    bad = [f.relative_to(PACK).as_posix() for f in (PACK / "skills").rglob("*.md")
+           if ".git/" in re.sub(r"```.*?```", "", f.read_text(), flags=re.S)]
+    if bad:
+        fail("L14", f"{', '.join(bad)} names a .git/ path. Do not send an agent there. Agent-written files go in a temp dir or gitignored test-results/. The loop ledger is `git rev-parse --git-dir`.")
+
+
 def check_lessons(fail):
     """A lesson closes only on something real, and prose is accepted but named as the weakest guard."""
     root = Path(tempfile.mkdtemp())
