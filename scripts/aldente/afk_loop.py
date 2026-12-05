@@ -163,6 +163,9 @@ def verify(ctx, cand, built):
     banned = [p for _, p in rows if match(p, ctx.cfg["paths"]["protected"]) or p.rsplit("/", 1)[-1] in MANIFESTS or P.LOCKFILE.search(p)]
     if banned:
         return f"touches paths an unattended run may not change: {', '.join(banned)} (Q2)"
+    journey = getattr(ctx.a, "journey", None)
+    if journey and any(match(path, journey.paths) for _, path in rows):
+        return "the journey's verification files must stay unchanged"
     rc, out = ci_check(ctx, str(built.get("proof") or ""), "ci-before-commit")
     if rc:
         return "aldente ci failed:\n" + out[-3000:]
@@ -214,6 +217,12 @@ def judged(ctx, cand, checks):
     rc, ci_out = ci_check(ctx, label="ci-committed")
     if rc:
         return "aldente ci failed after commit:\n" + ci_out[-3000:], True
+    journey = getattr(ctx.a, "journey", None)
+    if journey:
+        rc, output = journey.run(ctx.wt, ctx.left())
+        ctx.evidence.check(journey.name, ctx.head, rc, output)
+        if rc:
+            return f"journey {journey.title!r} failed after commit:\n" + output[-2000:], True
     problems, verdict = qa.check(ctx, BRIEFS, checks) if ctx.qa else ([], True)
     if problems:
         return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
@@ -273,6 +282,15 @@ def start(root, cfg, a, body, name=None):
 
 
 def start_checked(run, body):
+    journey = getattr(run.a, "journey", None)
+    if journey:
+        timeout = min(run.a.timeout, max(0, run.evidence.deadline - time.monotonic()))
+        rc, output = journey.preflight(run.root, run.base, timeout)
+        run.evidence.check(journey.name + "-base", run.base, rc, output)
+        if rc != 1:
+            print(f"aldente loop: {journey.title} " + ("already passes" if rc == 0 else f"preflight could not run (exit {rc})"))
+            return 0 if rc == 0 else 1
+        run.a.journey_failure = output.strip()[-1200:] or f"{journey.name} exited 1 on {run.base}"
     hold = qa.store(run.root, run.cfg)
     with qa.locked(hold):
         return _start(run, body, hold)

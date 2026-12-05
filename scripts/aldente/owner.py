@@ -53,6 +53,10 @@ def bet_gaps(root, bets):
     return gaps
 
 
+def text_items(values):
+    return isinstance(values, list) and bool(values) and all(isinstance(v, str) and v.strip() for v in values)
+
+
 def journey_gaps(journeys):
     if not isinstance(journeys, list):
         return ["journey: use [[journey]] entries"]
@@ -64,9 +68,10 @@ def journey_gaps(journeys):
         title = journey.get("title")
         if not isinstance(title, str) or not title.strip():
             gaps.append(f"journey {i}: title needs text")
+        if "check" in journey and (not isinstance(journey["check"], str) or not journey["check"].strip()):
+            gaps.append(f"journey {i}: check needs a configured check name")
         for field in ("steps", "expect"):
-            values = journey.get(field)
-            if not isinstance(values, list) or not values or not all(isinstance(v, str) and v.strip() for v in values):
+            if not text_items(journey.get(field)):
                 gaps.append(f"journey {i}: {field} needs a non-empty list of text entries")
     return gaps
 

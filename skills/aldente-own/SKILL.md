@@ -30,6 +30,7 @@ If the person only asks what is broken or missing, try the app and report the fi
 - OW12 Pick up to three important flows for the users in `who`. Start with the brief's `[[journey]]` entries. When none exist, use product goals, feedback, or tests to pick flows.
   Run the app with its documented commands and use aldente-ui-tester for web or mobile. For other projects, call the real CLI or API. Use disposable test data for writes. Record blockers and move to the next flow.
   Record the steps, expected and observed results, and reproducible evidence. Repeat a suspected bug from the same starting state. For a missing feature, cite the observed gap and the product intent or request that establishes the need. Keep unconfirmed ideas in the report until evidence supports a `[[bet]]`.
+  When the brief's journey has a `check` configured, use `aldente loop --journey "<title>"` for a scoped repair. The runner replays that check on the base and candidate and prints the evidence path.
 
 ## Don't
 

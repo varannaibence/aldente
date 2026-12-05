@@ -68,7 +68,7 @@ Run `aldente init --hooks` to print the optional Claude Code settings. Add them 
 | SessionStart | reports the active Git root, branch, config, and skill gate mode. Provides the core rules and points to the owner brief when it exists |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
-| Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from a full `aldente ci` run on the current tree (a typed line, or one from before the last edit, does not count). A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
+| Stop | checks that a code change has a full `aldente ci` result for the current tree. A failed run requires a failing `GATE` line in the reply and never becomes a green result. The hook also flags red guard findings and unnecessary permission questions. |
 
 Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
@@ -117,6 +117,32 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 
 For unattended `afk` and `loop` runs, set the command for each role under `[afk]`. Use `builder`, `scouts`, `reviewers`, and `qa` when browser QA is enabled. Any non-interactive CLI can take these roles if it reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory. See the `aldente-afk` skill for the command contract.
 
+### Run a named journey
+
+Add the command and its verification files to `aldente.toml`.
+
+```toml
+[journey_checks.profile]
+command = "python3 -m unittest -q tests.test_profile"
+paths = ["tests/test_profile.py"]
+```
+
+Reference the check in `.aldente/owner.toml`.
+
+```toml
+[[journey]]
+title = "Save profile"
+steps = ["Change the name", "Save", "Reload"]
+expect = ["The new name stays saved"]
+check = "profile"
+```
+
+Run `aldente loop --journey "Save profile"`. The check runs on the starting commit in a detached worktree. Exit `0` skips the run, exit `1` means the behavior needs a fix, and any other exit blocks the run. Use a check that distinguishes a missing behavior from a setup failure. The builder gets the journey and the first failure. The same check runs after the candidate commit and before QA or review. Its verification files are protected from builder changes. Named journeys allow one fix round by default.
+
+Each run prints the path to its `events.jsonl` evidence under the Git common directory. It records Git revisions, exit codes, check logs, agent calls, and any usage data the agent wrapper reports. A wrapper can write a JSON object with `input_tokens`, `output_tokens`, and `cost_usd` to the path in `ALDENTE_USAGE_FILE`. The summary reports unknown total cost if any model call lacks a cost, including failed attempts or probes.
+
+Hidden QA scenarios default to a store per checkout, shared by its linked worktrees. To reuse an existing store, set `[qa].scenarios` or `ALDENTE_SCENARIOS`. A second run targeting the same active store reports that it is busy.
+
 ## Commands
 
 | Command | Purpose |
@@ -135,6 +161,7 @@ For unattended `afk` and `loop` runs, set the command for each role under `[afk]
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
 | `aldente loop "<feature>" [--goal ui] [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
+| `aldente loop --journey "<title>"` | verifies one named journey before paying for an agent and again on the candidate commit |
 | `aldente bisect "<failing command>" [--good rev] [--with new_test.py]` | the first commit where it fails, in a throwaway worktree |
 | `aldente changelog [--since tag]` | commits since the last tag by kind, and the next semver version |
 | `aldente eval <suite.jsonl> [--record]` | LLM golden cases: checks, calibrated judge, no case that passed may fail |

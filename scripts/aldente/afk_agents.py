@@ -128,6 +128,8 @@ def _wanted(cfg, a, qa_on):
         "scouts": a.scout or conf.get("scouts") or installed["scouts"][:1],
         "reviewers": a.reviewer or conf.get("reviewers") or installed["reviewers"],
     }
+    if getattr(a, "journey", None):
+        del wanted["scouts"]
     return dict(wanted, qa=[qa] if qa else installed["qa"]) if qa_on else wanted
 
 
