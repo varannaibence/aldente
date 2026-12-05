@@ -89,7 +89,7 @@ def check_committed_ci(fail):
 
     check = 'import subprocess\nassert subprocess.check_output(["git", "log", "-1", "--format=%s"], text=True).strip() == "base"\n'
     root, _ = repo([("base", {"aldente.toml": '[commands]\ntest = "python3 check_commit.py"\n', "check_commit.py": check})])
-    ctx = SimpleNamespace(wt=root, cfg=config.load(root), qa={})
+    ctx = SimpleNamespace(wt=root, cfg=config.load(root), qa={}, evidence=None, a=SimpleNamespace())
     baseline, _ = afk_loop.ci_check(ctx)
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "candidate"], cwd=root, check=True)
     with patch.object(afk_loop, "review", return_value=(1, [])) as review:

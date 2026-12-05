@@ -42,7 +42,7 @@ def plan(ctx, feature):
     """A fresh read-only planner splits the feature. Raises SystemExit when it gives no usable plan."""
     files = "\n".join(gitdiff.git(ctx.wt, "ls-files").splitlines()[:300])
     brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files)
-    data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt)
+    data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt, "plan")
     moved = L.after_agent(ctx)
     found = [] if moved else steps(data, feature, ctx.a.max_steps)
     if not found:

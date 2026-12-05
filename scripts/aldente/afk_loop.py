@@ -14,6 +14,7 @@ import afk
 import afk_agents as ag
 import afk_proof
 import afk_workspace as ws
+import factory_run
 import gitdiff
 import patterns as P
 import qa
@@ -43,6 +44,16 @@ class Tampered(Exception):
 
 
 @dataclass
+class Run:
+    root: Path
+    cfg: dict
+    a: object
+    name: str | None
+    base: str
+    evidence: factory_run.Evidence
+
+
+@dataclass
 class Ctx:
     root: Path
     wt: Path
@@ -60,13 +71,14 @@ class Ctx:
     watch: frozenset = frozenset()
     goal: str = ""
     lenses: list = field(default_factory=list)
+    evidence: factory_run.Evidence | None = None
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
 
     def ask(self, cmd, brief, cwd, profile=None):
         """One agent call followed by the HEAD and checkout checks. Returns (verdict or None, output)."""
-        data, out, rc = ag.call(cmd, brief, cwd, self.left(), profile)
+        data, out, rc = ag.invoke(self.evidence, "qa", ag.Request(cmd, brief, cwd, self.left(), profile))
         moved = after_agent(self)
         return (data if rc == 0 and not moved else None), out
 
@@ -83,13 +95,18 @@ def after_agent(ctx):
     return None
 
 
-def agent(ctx, cmd, brief, cwd, role="readonly"):
-    data, out, rc = ag.call(cmd, brief, cwd, ctx.left(), ctx.profiles.get(role))
+def agent(ctx, cmd, brief, cwd, role):
+    profile = ctx.profiles.get("builder" if role == "builder" else "readonly")
+    data, out, rc = ag.invoke(ctx.evidence, role, ag.Request(cmd, brief, cwd, ctx.left(), profile))
     return (data if rc == 0 else None), out
 
 
-def ci_check(ctx, proof=""):
-    return sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+def ci_check(ctx, proof="", label="ci"):
+    status, output = sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+    if ctx.evidence:
+        sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
+        ctx.evidence.check(label, sha, status, output)
+    return status, output
 
 
 def sh(argv, cwd):
@@ -107,7 +124,8 @@ def scout(ctx):
     def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
         brief = BRIEFS["scout"].format(goal=ctx.goal, lens=ctx.lenses[i], machine=machine[-4000:])
-        data, out, rc = ag.call(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        request = ag.Request(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        data, out, rc = ag.invoke(ctx.evidence, "scout", request)
         return (data if rc == 0 else None), out
 
     with ThreadPoolExecutor(len(ctx.lenses)) as pool:
@@ -145,7 +163,7 @@ def verify(ctx, cand, built):
     banned = [p for _, p in rows if match(p, ctx.cfg["paths"]["protected"]) or p.rsplit("/", 1)[-1] in MANIFESTS or P.LOCKFILE.search(p)]
     if banned:
         return f"touches paths an unattended run may not change: {', '.join(banned)} (Q2)"
-    rc, out = ci_check(ctx, str(built.get("proof") or ""))
+    rc, out = ci_check(ctx, str(built.get("proof") or ""), "ci-before-commit")
     if rc:
         return "aldente ci failed:\n" + out[-3000:]
     return afk_proof.redgreen(ctx, cand, built, [p for _, p in rows])
@@ -158,7 +176,7 @@ def review(ctx, cand, ci_out):
     for cmd in ctx.agents["reviewers"]:
         box = ws.detached(ctx.wt, "HEAD", ctx.scratch)
         try:
-            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box)
+            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box, "review")
         finally:
             ws.drop(ctx.wt, box)
         after_agent(ctx)
@@ -193,7 +211,7 @@ def build_once(ctx, cand, feedback, checks):
 
 def judged(ctx, cand, checks):
     """CI, QA, and review of the committed change. Returns (feedback or None, rejected)."""
-    rc, ci_out = ci_check(ctx)
+    rc, ci_out = ci_check(ctx, label="ci-committed")
     if rc:
         return "aldente ci failed after commit:\n" + ci_out[-3000:], True
     problems, verdict = qa.check(ctx, BRIEFS, checks) if ctx.qa else ([], True)
@@ -240,22 +258,46 @@ def run(root, cfg, a):
 def start(root, cfg, a, body, name=None):
     """Everything an unattended run needs around body(ctx, log): agents, lock, branch, worktree, sandbox, sealed scenarios.
     name None is the afk run (afk/<date>, one lock); a feature loop gets loop/<name> and a lock of its own."""
-    stem, lock = (f"loop/{name}", f"loop-{name}.lock") if name else (None, "lock")
     root = Path(root).resolve()
-    scens, qa_on = qa.holdout(root, cfg)
-    hold = qa.store(root, cfg)
-    readonly = ag.confine(read_deny=[hold], write_deny=[root])
-    agents = ag.choose(cfg, a, root, readonly, qa_on)
-    if not gitdiff.git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip():
+    base = gitdiff.git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip()
+    if not base:
         raise SystemExit("aldente afk: the repo needs at least one commit")
+    evidence = factory_run.Evidence(root, a.hours, a.timeout)
+    evidence.event("start", base=base, run="loop" if name else "afk", rounds=a.rounds, hours=a.hours, timeout=a.timeout)
+    status = 1
+    try:
+        status = start_checked(Run(root, cfg, a, name, base, evidence), body)
+        return status
+    finally:
+        evidence.finish(status, base)
+
+
+def start_checked(run, body):
+    hold = qa.store(run.root, run.cfg)
+    with qa.locked(hold):
+        return _start(run, body, hold)
+
+
+def _start(run, body, hold):
+    root, cfg, a, name, base, evidence = run.root, run.cfg, run.a, run.name, run.base, run.evidence
+    stem, lock = (f"loop/{name}", f"loop-{name}.lock") if name else (None, "lock")
+    scens, qa_on = qa.holdout(root, cfg)
+    readonly = ag.confine(read_deny=[hold], write_deny=[root])
     guard = ws.lock(root, lock)
     ctx = None
-    log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
+
+    def log(status, what, why, sha="-"):
+        evidence.event("candidate", status=status, title=what, reason=why, sha=sha)
+        return afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}", f"run={evidence.dir.name}"])
+
     try:
-        branch, wt = ws.branch(root, "HEAD", stem)
-        start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
+        agents = ag.choose(ag._wanted(cfg, a, qa_on), root, readonly, evidence)
+        branch, wt = ws.branch(root, base, stem)
+        evidence.event("branch", name=branch)
         watch = afk.finished_runs(root)
-        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)
+        deadline = time.time() + max(0, evidence.deadline - time.monotonic())
+        ctx = Ctx(root, wt, cfg, a, agents, branch, base, base, afk.user_state(root, watch), deadline,
+                  watch=watch, evidence=evidence)
         ctx.goal, ctx.lenses = afk.goal(a.goal)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
@@ -273,7 +315,7 @@ def start(root, cfg, a, body, name=None):
 
 def prepare(ctx, log):
     """Base checks must be green, and QA learns which hidden scenarios already work. Returns True to stop."""
-    rc, out = ci_check(ctx)
+    rc, out = ci_check(ctx, label="ci-base")
     if rc:
         log("parked", "base checks are red", (out.strip().splitlines() or ["aldente ci failed"])[-1][:200])
         return True
