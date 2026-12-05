@@ -67,7 +67,7 @@ def stop_where(case, root, cfg):
     """The tree a stop case runs in, after the ci run and the earlier turns the case says came first."""
     where = stop_tree(case["tree"]) if "tree" in case else root
     if case.get("ci"):
-        ci.record(where, cfg)
+        ci.record(where, gitdiff.digest(where, cfg["project"]["base"])[0], 0)
     if case.get("ci") == "stale":
         (where / "a.py").write_text("x = 3\n")
     with contextlib.redirect_stdout(io.StringIO()):

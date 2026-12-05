@@ -7,11 +7,13 @@ import time
 
 import afk_loop as L
 import gitdiff
+import journey
 
 ARGS = [
-    ("feature", {"nargs": "+", "help": "what to build, in the person's words"}),
+    ("feature", {"nargs": "*", "help": "what to build, in the person's words"}),
+    ("--journey", {"help": "verify and fix one named journey from the owner brief"}),
     ("--hours", {"type": float, "default": 2.0}),
-    ("--rounds", {"type": int, "default": 2, "help": "fix attempts per step after a failed check, QA or review"}),
+    ("--rounds", {"type": int, "help": "fix attempts per step (default 2, or 1 for a named journey)"}),
     ("--max-steps", {"type": int, "default": 8}),
     ("--planner", {"action": "append", "help": "read-only planner agent command"}),
     ("--builder", {"help": "agent command that edits files"}),
@@ -42,7 +44,7 @@ def plan(ctx, feature):
     """A fresh read-only planner splits the feature. Raises SystemExit when it gives no usable plan."""
     files = "\n".join(gitdiff.git(ctx.wt, "ls-files").splitlines()[:300])
     brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files)
-    data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt)
+    data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt, "plan")
     moved = L.after_agent(ctx)
     found = [] if moved else steps(data, feature, ctx.a.max_steps)
     if not found:
@@ -53,7 +55,7 @@ def plan(ctx, feature):
 def body(ctx, log, feature):
     if L.prepare(ctx, log):
         return 1
-    todo = plan(ctx, feature)
+    todo = [ctx.a.journey.candidate(ctx.a.journey_failure)] if ctx.a.journey else plan(ctx, feature)
     print(f"aldente loop: {len(todo)} step(s) for '{feature[:60]}' on {ctx.branch}", file=sys.stderr)
     for i, step in enumerate(todo):
         if step["needs_human"] or time.time() > ctx.deadline:
@@ -70,6 +72,14 @@ def body(ctx, log, feature):
 
 def run(root, cfg, a):
     feature = " ".join(a.feature).strip()
+    if bool(feature) == bool(a.journey):
+        print("aldente loop: pass a feature description or --journey TITLE", file=sys.stderr)
+        return 2
+    if a.journey:
+        a.journey = journey.select(root, cfg, a.journey)
+        feature = a.journey.title
+    if a.rounds is None:
+        a.rounds = 1 if a.journey else 2
     a.scout, a.max_commits = a.planner, a.max_steps
     name = slug(feature)
     return L.start(root, cfg, a, lambda ctx, log: body(ctx, log, feature), name)

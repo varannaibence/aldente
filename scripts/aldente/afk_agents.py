@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 JSON_BLOCK = re.compile(r"```json\s*(\{.*?\})\s*```", re.S)
@@ -27,8 +28,8 @@ RUNNERS = [
 ]
 PROBE = 'ROLE: PING\nReply with exactly this and nothing else:\n```json\n{"ok": true}\n```'
 CANDIDATES = {
-    "builder": ["claude -p --permission-mode acceptEdits"],
-    "scouts": ["claude -p --permission-mode plan"],
+    "builder": ["claude -p --permission-mode acceptEdits", "codex exec --sandbox workspace-write -"],
+    "scouts": ["claude -p --permission-mode plan", "codex exec --sandbox read-only -"],
     "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
     "qa": ['claude -p --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
@@ -45,29 +46,45 @@ def confine(read_deny=(), write_deny=(), write_allow=()):
     return "".join(rules)
 
 
+@dataclass(frozen=True)
+class Request:
+    cmd: str
+    prompt: str
+    cwd: str | Path
+    timeout: float
+    profile: str | None = None
+
+
 def call(cmd, prompt, cwd, timeout, profile=None):
+    return execute(Request(cmd, prompt, cwd, timeout, profile))
+
+
+def execute(request, usage=None):
     """One fresh agent process, inside the sandbox profile when given. Returns (parsed JSON dict or None, output, exit code)."""
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f:
-        f.write(prompt)
-    uses_file = "{prompt_file}" in cmd
-    line = cmd.replace("{prompt_file}", shlex.quote(f.name))
-    if profile:
-        line = f"sandbox-exec -p {shlex.quote(profile)} /bin/sh -c {shlex.quote(line)}"
+        f.write(request.prompt)
+    uses_file = "{prompt_file}" in request.cmd
+    line = request.cmd.replace("{prompt_file}", shlex.quote(f.name))
+    if request.profile:
+        line = f"sandbox-exec -p {shlex.quote(request.profile)} /bin/sh -c {shlex.quote(line)}"
     p = None
     try:
-        p = subprocess.Popen(line, shell=True, cwd=cwd, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        env = dict(os.environ, ALDENTE_USAGE_FILE=str(usage)) if usage else None
+        p = subprocess.Popen(line, shell=True, cwd=request.cwd, env=env, stdin=subprocess.DEVNULL if uses_file else subprocess.PIPE,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            out, _ = p.communicate(None if uses_file else prompt, timeout=max(1, timeout))
+            out, err = p.communicate(None if uses_file else request.prompt, timeout=max(1, request.timeout))
             rc = p.returncode
         except subprocess.TimeoutExpired:
             os.killpg(p.pid, signal.SIGKILL)
-            out, rc = (p.communicate()[0] or "") + f"\n[killed after {timeout:.0f}s]", 124
+            out, err = p.communicate()
+            err += f"\n[killed after {request.timeout:.0f}s]"
+            rc = 124
     finally:
         if p and p.poll() is None:  # interrupted: the agent must not outlive the run
             os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
-    return parse(out), out, rc
+    return parse(out), "\n".join(part for part in (out, err) if part), rc
 
 
 def parse(out):
@@ -83,11 +100,17 @@ def parse(out):
     return None
 
 
-def works(cmd, cwd, profile=None):
+def invoke(evidence, role, request):
+    if evidence is not None:
+        return evidence.agent(request, role)
+    return execute(request)
+
+
+def works(cmd, cwd, profile=None, evidence=None, role="agent"):
     """True when the agent answers the ping. A stray reply gets one more try, since one miss must not stop a run;
     a timeout does not, since a CLI that hangs will hang again."""
     for _ in range(2):
-        data, out, rc = call(cmd, PROBE, cwd, 60, profile)
+        data, out, rc = invoke(evidence, f"probe:{role}", Request(cmd, PROBE, cwd, 60, profile))
         if rc == 124 or (rc == 0 and (data or {}).get("ok") is True):
             break
     lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
@@ -99,32 +122,35 @@ def _wanted(cfg, a, qa_on):
     """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
     conf = cfg.get("afk") or {}
     builder, qa = a.builder or conf.get("builder"), getattr(a, "qa", None) or conf.get("qa")
-    installed = [c for c in CANDIDATES["reviewers"] if shutil.which(shlex.split(c)[0])]
+    installed = {role: [c for c in cmds if shutil.which(shlex.split(c)[0])] for role, cmds in CANDIDATES.items()}
     wanted = {
-        "builder": [builder] if builder else CANDIDATES["builder"],
-        "scouts": a.scout or conf.get("scouts") or CANDIDATES["scouts"],
-        "reviewers": a.reviewer or conf.get("reviewers") or installed,
+        "builder": [builder] if builder else installed["builder"][:1],
+        "scouts": a.scout or conf.get("scouts") or installed["scouts"][:1],
+        "reviewers": a.reviewer or conf.get("reviewers") or installed["reviewers"],
     }
-    return dict(wanted, qa=[qa] if qa else CANDIDATES["qa"]) if qa_on else wanted
+    if getattr(a, "journey", None):
+        del wanted["scouts"]
+    return dict(wanted, qa=[qa] if qa else installed["qa"]) if qa_on else wanted
 
 
-def choose(cfg, a, cwd, profile=None, qa_on=False):
+def choose(wanted, cwd, profile=None, evidence=None):
     """Pick agents and prove each answers before any branch exists. Raises SystemExit with the reason."""
     chosen, broken = {}, []
-    for role, cmds in _wanted(cfg, a, qa_on).items():
+    for role, cmds in wanted.items():
         chosen[role] = []
         for c in cmds:
-            good, tail = works(c, cwd, profile)
+            good, tail = works(c, cwd, profile, evidence, role)
             if good:
                 chosen[role].append(c)
             else:
                 broken.append(f"{role} `{c}`: {tail[0][:160]}")
     missing = [r for r, cmds in chosen.items() if not cmds]
     if missing:
-        raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Fix or log in, then rerun:\n  " + "\n  ".join(broken))
+        detail = "\n  " + "\n  ".join(broken) if broken else ""
+        raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Set their commands in [afk] or log in to the selected CLI." + detail)
     for b in broken:
         print(f"WARN skipping {b}", file=sys.stderr)
-    return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if qa_on else {}))
+    return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if "qa" in chosen else {}))
 
 
 def _command_prefix(configured):

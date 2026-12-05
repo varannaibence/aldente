@@ -302,7 +302,8 @@ async function tabThrough(page, tabs) {
 async function snapshot(page, url, [w, h], tabs) {
   await page.setViewportSize({ width: w, height: h });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(url, { waitUntil: "load", timeout: 60000 });
+  const response = await page.goto(url, { waitUntil: "load", timeout: 60000 });
+  if (response && response.status() >= 400) throw new Error(`HTTP ${response.status()} for ${response.url()}`);
   const note = await page.waitForLoadState("networkidle", { timeout: 8000 }).then(() => "", () => "network still busy after 8s");
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important}" });

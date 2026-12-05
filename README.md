@@ -41,30 +41,42 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
 | `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
-| `aldente-own` | `/aldente-own`: take a repo over. Map mode until `aldente own` finds every brief line backed by evidence, then owner mode picks and ships the next bets through the stages |
+| `aldente-own` | tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
 | `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
 
 ## Install
 
 ```bash
-./install.sh                      # links skills into ~/.claude/skills, writes ~/.local/bin/aldente
-./install.sh ~/.codex/skills      # or any other skills dir
+./install.sh                     # ~/.agents/skills and the Claude Code skills directory
+./install.sh /path/to/skills      # choose one or more skill directories
 ```
 
-The installer prints the hook block for `~/.claude/settings.json`. It never edits settings itself.
+The installer puts `aldente` in `~/.local/bin`. In each project, ask your agent to use the `aldente` skill. Clients that load [Agent Skills](https://agentskills.io/specification) can open the installed `SKILL.md` files. For an agent with shell access, this also works as a project instruction in `AGENTS.md` or its equivalent:
+
+```text
+Run aldente context before making changes.
+For product ownership or an app audit, also run aldente context aldente-own.
+Follow the skill instructions and run aldente ci before reporting changes.
+```
+
+### Claude Code hooks
+
+Run `aldente init --hooks` to print the optional Claude Code settings. Add them to `~/.claude/settings.json` for all sessions or to `.claude/settings.json` in specific projects.
 
 | Hook | What it does |
 |---|---|
-| SessionStart | injects the non-negotiables, so they hold even when no skill is loaded |
+| SessionStart | reports the active Git root, branch, config, and skill gate mode. Provides the core rules and points to the owner brief when it exists |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
-| Stop | blocks a turn that ends on a permission question (any language), a red guard, or a code change whose reply has no `PASS` or `GATE` line from a full `aldente ci` run on the current tree (a typed line, or one from before the last edit, does not count). A doc-only or empty diff does not, and neither does a tree the hook already checked green in an earlier turn. Once per turn. |
+| Stop | checks that a code change has a full `aldente ci` result for the current tree. A failed run requires a failing `GATE` line in the reply and never becomes a green result. The hook also flags red guard findings and unnecessary permission questions. |
 
 Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
 Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
 
 ## Per project
+
+Start each agent in its repo's directory. `aldente context` shows the Git root, branch, config, and owner brief for that checkout.
 
 Nothing is required: commands are inferred from `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod` or a `Makefile`. `aldente init` pins them in `aldente.toml`:
 
@@ -103,11 +115,40 @@ url = "http://127.0.0.1:{port}/"
 
 Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 
+For unattended `afk` and `loop` runs, set the command for each role under `[afk]`. Use `builder`, `scouts`, `reviewers`, and `qa` when browser QA is enabled. Any non-interactive CLI can take these roles if it reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory. See the `aldente-afk` skill for the command contract.
+
+### Run a named journey
+
+Add the command and its verification files to `aldente.toml`.
+
+```toml
+[journey_checks.profile]
+command = "python3 -m unittest -q tests.test_profile"
+paths = ["tests/test_profile.py"]
+```
+
+Reference the check in `.aldente/owner.toml`.
+
+```toml
+[[journey]]
+title = "Save profile"
+steps = ["Change the name", "Save", "Reload"]
+expect = ["The new name stays saved"]
+check = "profile"
+```
+
+Run `aldente loop --journey "Save profile"`. The check runs on the starting commit in a detached worktree. Exit `0` skips the run, exit `1` means the behavior needs a fix, and any other exit blocks the run. Use a check that distinguishes a missing behavior from a setup failure. The builder gets the journey and the first failure. The same check runs after the candidate commit and before QA or review. Its verification files are protected from builder changes. Named journeys allow one fix round by default.
+
+Each run prints the path to its `events.jsonl` evidence under the Git common directory. It records Git revisions, exit codes, check logs, agent calls, and any usage data the agent wrapper reports. A wrapper can write a JSON object with `input_tokens`, `output_tokens`, and `cost_usd` to the path in `ALDENTE_USAGE_FILE`. The summary reports unknown total cost if any model call lacks a cost, including failed attempts or probes.
+
+Hidden QA scenarios default to a store per checkout, shared by its linked worktrees. To reuse an existing store, set `[qa].scenarios` or `ALDENTE_SCENARIOS`. A second run targeting the same active store reports that it is busy.
+
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `aldente ci [--only stage] [--fast]` | guard, then the project commands, fail-fast; a test that passes only on rerun is FLAKY red |
+| `aldente context [skill]` | shows the current checkout and the packaged skill instructions. The default skill is `aldente` |
 | `aldente guard [--diff file]` | scan base...working tree for cheats and bloat; only added lines count, moved lines are not new |
 | `aldente route` | size the change, list stages and risk checks |
 | `aldente slop [--strict] [paths\|-]` | AI-sounding prose and invented proof in copy, docs and UI strings; blocking patterns exit 1 |
@@ -120,13 +161,14 @@ Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 | `aldente afk scout\|log\|report` | machine findings, ledger entries and the morning report |
 | `aldente qa new <title>\|list\|run [--qa ...]` | hidden user scenarios outside the repo, and a QA agent that tries them in the running app; prints ids and counts only |
 | `aldente loop "<feature>" [--goal ui] [--hours 2] [--max-steps 8]` | one feature on its own on `loop/<slug>`; stops at the first step it cannot keep |
+| `aldente loop --journey "<title>"` | verifies one named journey before paying for an agent and again on the candidate commit |
 | `aldente bisect "<failing command>" [--good rev] [--with new_test.py]` | the first commit where it fails, in a throwaway worktree |
 | `aldente changelog [--since tag]` | commits since the last tag by kind, and the next semver version |
 | `aldente eval <suite.jsonl> [--record]` | LLM golden cases: checks, calibrated judge, no case that passed may fail |
 | `aldente security [--require]` | gitleaks, osv-scanner and semgrep on what is new since the base; a missing one is a SKIP |
 | `aldente perf [--record]` | each `[perf.<name>]` metric against its budget and `.aldente/perf.json` |
 | `aldente onboard` | prints commands, boundaries, and an AGENTS.md map; writes nothing. Warns when the default branch has no required status check |
-| `aldente own` | checks `.aldente/owner.toml`, the owner brief: lists each gap (empty, a guess, evidence that does not resolve), or says the repo is ready to hand over |
+| `aldente own` | checks `.aldente/owner.toml`, including optional `[[journey]]` entries with `title`, `steps`, and `expect`. To try the flows, load the `aldente-own` skill or run `aldente context aldente-own` |
 | `aldente metrics [range]` | revert rate, share of commits over 200 lines, and mixed dependency plus code commits in a git range |
 | `aldente cicd [--print]` | audits GitHub Actions workflows for escape hatches, injection, moving tags, echo-only steps, oversized matrices and repeated jobs, or prints a lean `ci.yml` |
 | `aldente quality [--all]` | the quality ratchet on changed functions, or repo hotspots |

@@ -1,5 +1,4 @@
 """Self-managed AFK loop. It trusts no agent: it checks HEAD, the branch and the person's checkout, verifies with its own code, and keeps a review finding only when its repro fails on the change and passes on the parent."""
-import datetime
 import json
 import os
 import shutil
@@ -13,6 +12,9 @@ from pathlib import Path
 
 import afk
 import afk_agents as ag
+import afk_proof
+import afk_workspace as ws
+import factory_run
 import gitdiff
 import patterns as P
 import qa
@@ -42,6 +44,16 @@ class Tampered(Exception):
 
 
 @dataclass
+class Run:
+    root: Path
+    cfg: dict
+    a: object
+    name: str | None
+    base: str
+    evidence: factory_run.Evidence
+
+
+@dataclass
 class Ctx:
     root: Path
     wt: Path
@@ -59,13 +71,14 @@ class Ctx:
     watch: frozenset = frozenset()
     goal: str = ""
     lenses: list = field(default_factory=list)
+    evidence: factory_run.Evidence | None = None
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
 
     def ask(self, cmd, brief, cwd, profile=None):
         """One agent call followed by the HEAD and checkout checks. Returns (verdict or None, output)."""
-        data, out, rc = ag.call(cmd, brief, cwd, self.left(), profile)
+        data, out, rc = ag.invoke(self.evidence, "qa", ag.Request(cmd, brief, cwd, self.left(), profile))
         moved = after_agent(self)
         return (data if rc == 0 and not moved else None), out
 
@@ -82,28 +95,23 @@ def after_agent(ctx):
     return None
 
 
-def agent(ctx, cmd, brief, cwd, role="readonly"):
-    data, out, rc = ag.call(cmd, brief, cwd, ctx.left(), ctx.profiles.get(role))
+def agent(ctx, cmd, brief, cwd, role):
+    profile = ctx.profiles.get("builder" if role == "builder" else "readonly")
+    data, out, rc = ag.invoke(ctx.evidence, role, ag.Request(cmd, brief, cwd, ctx.left(), profile))
     return (data if rc == 0 else None), out
 
 
-def ci_check(ctx, proof=""):
-    return sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+def ci_check(ctx, proof="", label="ci"):
+    status, output = sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+    if ctx.evidence:
+        sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
+        ctx.evidence.check(label, sha, status, output)
+    return status, output
 
 
 def sh(argv, cwd):
     r = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
     return r.returncode, r.stdout + r.stderr
-
-
-def worktree(ctx, rev):
-    box = Path(tempfile.mkdtemp(dir=ctx.scratch)) / "box"
-    gitdiff.git(ctx.wt, "worktree", "add", "-q", "--detach", str(box), rev)
-    return box
-
-
-def drop_worktree(ctx, box):
-    gitdiff.git(ctx.wt, "worktree", "remove", "--force", str(box), check=False)
 
 
 def scout(ctx):
@@ -116,7 +124,8 @@ def scout(ctx):
     def ask(i):
         cmd = ctx.agents["scouts"][i % len(ctx.agents["scouts"])]
         brief = BRIEFS["scout"].format(goal=ctx.goal, lens=ctx.lenses[i], machine=machine[-4000:])
-        data, out, rc = ag.call(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        request = ag.Request(cmd, brief, ctx.wt, min(ctx.left(), ctx.a.timeout / SCOUT_SHARE), ctx.profiles.get("readonly"))
+        data, out, rc = ag.invoke(ctx.evidence, "scout", request)
         return (data if rc == 0 else None), out
 
     with ThreadPoolExecutor(len(ctx.lenses)) as pool:
@@ -154,34 +163,13 @@ def verify(ctx, cand, built):
     banned = [p for _, p in rows if match(p, ctx.cfg["paths"]["protected"]) or p.rsplit("/", 1)[-1] in MANIFESTS or P.LOCKFILE.search(p)]
     if banned:
         return f"touches paths an unattended run may not change: {', '.join(banned)} (Q2)"
-    rc, out = ci_check(ctx, str(built.get("proof") or ""))
+    journey = getattr(ctx.a, "journey", None)
+    if journey and any(match(path, journey.paths) for _, path in rows):
+        return "the journey's verification files must stay unchanged"
+    rc, out = ci_check(ctx, str(built.get("proof") or ""), "ci-before-commit")
     if rc:
         return "aldente ci failed:\n" + out[-3000:]
-    return redgreen(ctx, cand, built, [p for _, p in rows])
-
-
-def redgreen(ctx, cand, built, paths):
-    """For a bug: a changed test file, run by a plain test-runner command, fails on the old code and passes on the new."""
-    if str(cand.get("kind")) not in ("bug", "feature"):
-        return None
-    tests = [p for p in paths if match(p, ctx.cfg["paths"]["tests"])]
-    argv, why = ag.safe_argv(built.get("test_cmd"), ctx.cfg)
-    if not tests or argv is None:
-        return f"a bug fix needs a changed test and test_cmd as a plain test-runner call that runs it (V5): {why or 'no test file changed'}"
-    if not ag.runs_test(argv, tests):
-        return f"test_cmd `{' '.join(argv)}` does not run any changed test ({', '.join(tests)}) (V5)"
-    base = worktree(ctx, "HEAD")
-    try:
-        for p in tests:
-            (base / p).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ctx.wt / p, base / p)
-        rc_base, _ = ag.run_boxed(argv, base)
-    finally:
-        drop_worktree(ctx, base)
-    rc_head, out = ag.run_boxed(argv, ctx.wt)
-    if rc_base == 0:
-        return f"`{' '.join(argv)}` passes without the fix, so it does not prove the bug (V5)."
-    return None if rc_head == 0 else f"`{' '.join(argv)}` still fails with the fix:\n{out[-2000:]}"
+    return afk_proof.redgreen(ctx, cand, built, [p for _, p in rows])
 
 
 def review(ctx, cand, ci_out):
@@ -189,38 +177,17 @@ def review(ctx, cand, ci_out):
     patch = gitdiff.git(ctx.wt, "show", "--stat", "--patch", "HEAD")[-12000:]
     valid, confirmed = 0, []
     for cmd in ctx.agents["reviewers"]:
-        box = worktree(ctx, "HEAD")
+        box = ws.detached(ctx.wt, "HEAD", ctx.scratch)
         try:
-            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box)
+            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box, "review")
         finally:
-            drop_worktree(ctx, box)
+            ws.drop(ctx.wt, box)
         after_agent(ctx)
         if data is None or not isinstance(data.get("findings"), list):
             continue
         valid += 1
-        confirmed += [f"{f.get('where')}: {f.get('problem')}" for f in data["findings"] if isinstance(f, dict) and f.get("severity") == "blocking" and reproduces(ctx, f)]
+        confirmed += [f"{f.get('where')}: {f.get('problem')}" for f in data["findings"] if isinstance(f, dict) and f.get("severity") == "blocking" and afk_proof.reproduces(ctx, f)]
     return valid, confirmed
-
-
-def reproduces(ctx, finding):
-    """True when the repro fails on the change and passes on its parent (W4)."""
-    argv, _ = ag.safe_argv(finding.get("repro_cmd"), ctx.cfg)
-    files = finding.get("repro_files") if isinstance(finding.get("repro_files"), dict) else {}
-    if argv is None:
-        return False
-    results = []
-    for rev in ("HEAD", "HEAD~1"):
-        box = worktree(ctx, rev)
-        try:
-            for p, content in files.items():
-                target = (box / str(p)).resolve()
-                if box.resolve() in target.parents and isinstance(content, str):
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_text(content)
-            results.append(ag.run_boxed(argv, box, 300)[0])
-        finally:
-            drop_worktree(ctx, box)
-    return results[0] != 0 and results[1] == 0
 
 
 def commit(ctx, cand, built):
@@ -246,11 +213,19 @@ def build_once(ctx, cand, feedback, checks):
 
 
 def judged(ctx, cand, checks):
-    """QA in the running app, then code review, on the committed change. Returns (feedback or None, rejected)."""
+    """CI, QA, and review of the committed change. Returns (feedback or None, rejected)."""
+    rc, ci_out = ci_check(ctx, label="ci-committed")
+    if rc:
+        return "aldente ci failed after commit:\n" + ci_out[-3000:], True
+    journey = getattr(ctx.a, "journey", None)
+    if journey:
+        rc, output = journey.run(ctx.wt, ctx.left())
+        ctx.evidence.check(journey.name, ctx.head, rc, output)
+        if rc:
+            return f"journey {journey.title!r} failed after commit:\n" + output[-2000:], True
     problems, verdict = qa.check(ctx, BRIEFS, checks) if ctx.qa else ([], True)
     if problems:
         return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
-    _, ci_out = ci_check(ctx)
     valid, blocking = review(ctx, cand, ci_out)
     if not valid:
         return "no reviewer gave a verdict", False
@@ -285,33 +260,6 @@ def reset(ctx):
     gitdiff.git(ctx.wt, "clean", "-qfd")
 
 
-def setup(root, lock="lock"):
-    """The run's folder under .git, holding its lock. One lock per afk run or per feature loop, so they run side by side."""
-    if not gitdiff.git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip():
-        raise SystemExit("aldente afk: the repo needs at least one commit")
-    d = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "afk"
-    d.mkdir(parents=True, exist_ok=True)
-    try:
-        fd = os.open(d / lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise SystemExit(f"aldente afk: another run holds {d / lock}; remove it if that run is gone")
-    os.write(fd, str(os.getpid()).encode())
-    os.close(fd)
-    return d
-
-
-def new_branch(root, stem=None):
-    """The run's branch, checked out outside .git: Claude Code refuses to edit files under any .git folder."""
-    stem, n = stem or f"afk/{datetime.date.today().isoformat()}", 1
-    branch = stem
-    while gitdiff.git(root, "rev-parse", "--verify", "--quiet", branch, check=False).strip():
-        n += 1
-        branch = f"{stem}-{n}"
-    wt = Path(tempfile.mkdtemp(prefix=afk.RUN_WT + branch.replace("/", "-") + "-")).resolve()
-    gitdiff.git(root, "worktree", "add", "-q", "-b", branch, str(wt), "HEAD")
-    return branch, wt
-
-
 def run(root, cfg, a):
     return start(root, cfg, a, loop)
 
@@ -319,20 +267,55 @@ def run(root, cfg, a):
 def start(root, cfg, a, body, name=None):
     """Everything an unattended run needs around body(ctx, log): agents, lock, branch, worktree, sandbox, sealed scenarios.
     name None is the afk run (afk/<date>, one lock); a feature loop gets loop/<name> and a lock of its own."""
-    stem, lock = (f"loop/{name}", f"loop-{name}.lock") if name else (None, "lock")
     root = Path(root).resolve()
-    scens, qa_on = qa.holdout(root, cfg)
-    hold = qa.store(root, cfg)
-    readonly = ag.confine(read_deny=[hold], write_deny=[root])
-    agents = ag.choose(cfg, a, root, readonly, qa_on)
-    d = setup(root, lock)
-    ctx = None
-    log = lambda status, what, why, sha="-": afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}"])
+    base = gitdiff.git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False).strip()
+    if not base:
+        raise SystemExit("aldente afk: the repo needs at least one commit")
+    evidence = factory_run.Evidence(root, a.hours, a.timeout)
+    evidence.event("start", base=base, run="loop" if name else "afk", rounds=a.rounds, hours=a.hours, timeout=a.timeout)
+    status = 1
     try:
-        branch, wt = new_branch(root, stem)
-        start = gitdiff.git(wt, "rev-parse", "HEAD").strip()
+        status = start_checked(Run(root, cfg, a, name, base, evidence), body)
+        return status
+    finally:
+        evidence.finish(status, base)
+
+
+def start_checked(run, body):
+    journey = getattr(run.a, "journey", None)
+    if journey:
+        timeout = min(run.a.timeout, max(0, run.evidence.deadline - time.monotonic()))
+        rc, output = journey.preflight(run.root, run.base, timeout)
+        run.evidence.check(journey.name + "-base", run.base, rc, output)
+        if rc != 1:
+            print(f"aldente loop: {journey.title} " + ("already passes" if rc == 0 else f"preflight could not run (exit {rc})"))
+            return 0 if rc == 0 else 1
+        run.a.journey_failure = output.strip()[-1200:] or f"{journey.name} exited 1 on {run.base}"
+    hold = qa.store(run.root, run.cfg)
+    with qa.locked(hold):
+        return _start(run, body, hold)
+
+
+def _start(run, body, hold):
+    root, cfg, a, name, base, evidence = run.root, run.cfg, run.a, run.name, run.base, run.evidence
+    stem, lock = (f"loop/{name}", f"loop-{name}.lock") if name else (None, "lock")
+    scens, qa_on = qa.holdout(root, cfg)
+    readonly = ag.confine(read_deny=[hold], write_deny=[root])
+    guard = ws.lock(root, lock)
+    ctx = None
+
+    def log(status, what, why, sha="-"):
+        evidence.event("candidate", status=status, title=what, reason=why, sha=sha)
+        return afk.log(root, [f"status={status}", f"what={what}", f"why={why}", f"sha={sha}", f"run={evidence.dir.name}"])
+
+    try:
+        agents = ag.choose(ag._wanted(cfg, a, qa_on), root, readonly, evidence)
+        branch, wt = ws.branch(root, base, stem)
+        evidence.event("branch", name=branch)
         watch = afk.finished_runs(root)
-        ctx = Ctx(root, wt, cfg, a, agents, branch, start, start, afk.user_state(root, watch), time.time() + a.hours * 3600, watch=watch)
+        deadline = time.time() + max(0, evidence.deadline - time.monotonic())
+        ctx = Ctx(root, wt, cfg, a, agents, branch, base, base, afk.user_state(root, watch), deadline,
+                  watch=watch, evidence=evidence)
         ctx.goal, ctx.lenses = afk.goal(a.goal)
         ctx.profiles = {"readonly": readonly, "qa": readonly, "builder": ag.confine([hold], [root], [wt])}
         ctx.qa = {"scenarios": scens, "baseline": set()} if qa_on else {}
@@ -343,14 +326,14 @@ def start(root, cfg, a, body, name=None):
         print(f"aldente afk: stopped: {e}", file=sys.stderr)
         return 1
     finally:
-        (d / lock).unlink(missing_ok=True)
+        guard.unlink(missing_ok=True)
         if ctx:
             finish(ctx)
 
 
 def prepare(ctx, log):
     """Base checks must be green, and QA learns which hidden scenarios already work. Returns True to stop."""
-    rc, out = ci_check(ctx)
+    rc, out = ci_check(ctx, label="ci-base")
     if rc:
         log("parked", "base checks are red", (out.strip().splitlines() or ["aldente ci failed"])[-1][:200])
         return True
@@ -386,7 +369,7 @@ def loop(ctx, log):
 
 
 def finish(ctx):
-    gitdiff.git(ctx.root, "worktree", "remove", "--force", str(ctx.wt), check=False)
+    ws.drop(ctx.root, ctx.wt)
     shutil.rmtree(ctx.scratch, ignore_errors=True)
     gitdiff.git(ctx.root, "worktree", "prune", check=False)
     print(f"aldente afk: branch {ctx.branch} (never pushed).")

@@ -13,7 +13,7 @@ description: Core working rules for any coding task in any language. Decide and 
 4. N4 Never game a check. A red check is information about the code, not an obstacle.
 5. N5 Create no doc files. Write a comment only for a non-obvious why.
 6. N6 Answer first, in the user's language.
-7. N7 Load every skill the load table matches before acting on it. The skill gate denies an edit until the skills that govern the file are loaded; its reason names the Skill call to make, so make it and retry.
+7. N7 Load every matching skill before acting. Use the agent's skill loader or run `aldente context <skill>` to read its instructions. In Claude Code, the optional `deny` hook requires native skill loading and names the call to make.
 
 ## Startup
 

@@ -7,6 +7,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
@@ -20,6 +22,34 @@ def check_probe_retry(fail):
                                 "print('```json\\n{\"ok\": true}\\n```' if f.exists() else 'What are you working on?')\nf.touch()\n")
     if not ag.works(shlex.join([sys.executable, str(d / "agent.py"), str(d / "asked")]), d)[0]:
         fail("E10", "an agent that ignored the ping once was not asked again")
+
+
+def check_runner_selection(fail):
+    args = SimpleNamespace(builder=None, scout=None, reviewer=None, qa=None)
+    with patch.object(ag.shutil, "which", side_effect=lambda name: "/bin/codex" if name == "codex" else None):
+        codex = ag._wanted({}, args, False)
+    expected = {
+        "builder": ["codex exec --sandbox workspace-write -"],
+        "scouts": ["codex exec --sandbox read-only -"],
+        "reviewers": ["codex exec --sandbox read-only -"],
+    }
+    if codex != expected:
+        fail("E10", f"a Codex-only installation needs defaults for every CLI role, got {codex}")
+    config = {"afk": {"builder": "repo-builder", "scouts": ["custom-scout"], "reviewers": ["custom-reviewer"], "qa": "custom-browser"}}
+    args.builder = "flag-builder"
+    with patch.object(ag.shutil, "which", return_value=None):
+        custom = ag._wanted(config, args, True)
+    if custom != {"builder": ["flag-builder"], "scouts": ["custom-scout"], "reviewers": ["custom-reviewer"], "qa": ["custom-browser"]}:
+        fail("E10", f"explicit CLI commands should work without any built-in agent installed, got {custom}")
+
+
+def check_runner_output(fail):
+    code = 'import json, sys; print("Starting agent", file=sys.stderr); print(json.dumps({"prompt": sys.stdin.read()}))'
+    cmd = shlex.join([sys.executable, "-c", code])
+    with tempfile.TemporaryDirectory() as cwd:
+        verdict, output, rc = ag.call(cmd, "Inspect the app", cwd, 5)
+    if rc or verdict != {"prompt": "Inspect the app"} or "Starting agent" not in output:
+        fail("E10", "plain JSON on stdout should be accepted even when the CLI logs progress on stderr")
 
 
 def check_agent_commands(fail):

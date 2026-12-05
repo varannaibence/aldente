@@ -1,6 +1,8 @@
 import re
 import subprocess
+import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import checks
@@ -104,32 +106,54 @@ def _tree_file(root):
     return Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente" / "ci-tree"
 
 
-def record(root, cfg):
-    """Note the tree a full `aldente ci` run judged, green or red, so the Stop hook can tell a pasted line from a typed one."""
+def record(root, digest, status):
+    """Store the checked tree and the actual exit status of the full run."""
     f = _tree_file(root)
     f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(gitdiff.digest(root, cfg["project"]["base"])[0])
+    with tempfile.NamedTemporaryFile(mode="w", dir=f.parent, delete=False) as receipt:
+        receipt.write(f"{digest} {status}\n")
+    Path(receipt.name).replace(f)
 
 
-def ran_on_this_tree(root, cfg):
+def result(root, digest):
     f = _tree_file(root)
-    return f.exists() and f.read_text() == gitdiff.digest(root, cfg["project"]["base"])[0]
+    if not f.exists():
+        return None
+    stored, _, status = f.read_text().strip().partition(" ")
+    return int(status) if stored == digest and status.isdecimal() else None
 
 
-def run(root, cfg, base, only=None, fast=False, proof_text=""):
+@dataclass(frozen=True)
+class Selection:
+    only: str | None
+    fast: bool
+
+
+def _run(root, cfg, base, selection, proof_text):
+    if cfg.get("_error"):
+        print(f"GATE ci/config FAIL | WHAT {cfg['_error']} | FIX correct the project configuration and rerun")
+        return 2
     reports = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir").strip() / "aldente"
     reports.mkdir(parents=True, exist_ok=True)
     print(f"aldente ci: base {gitdiff.resolve_base(root, base) or '(none, whole tree)'}"
           + ("; commands inferred, run `aldente init` to pin them" if cfg.get("_inferred") else ""))
+    if _run_gates(root, cfg, base, selection.only, proof_text):
+        return 1
+    if selection.only in ("guard", "quality", "rules"):
+        return 0
+    names, ui_gate = _plan(cfg, selection.only, selection.fast)
+    if _run_commands(root, cfg, names, reports):
+        return 1
+    return ui_audit.run(root, cfg) if ui_gate else 0
+
+
+def run(root, cfg, base, selection, proof_text=""):
+    if selection.only is not None or selection.fast:
+        return _run(root, cfg, base, selection, proof_text)
+    digest = gitdiff.digest(root, base)[0]
+    status = 1
     try:
-        if _run_gates(root, cfg, base, only, proof_text):
-            return 1
-        if only in ("guard", "quality", "rules"):
-            return 0
-        names, ui_gate = _plan(cfg, only, fast)
-        if _run_commands(root, cfg, names, reports):
-            return 1
-        return ui_audit.run(root, cfg) if ui_gate else 0
+        status = _run(root, cfg, base, selection, proof_text)
+        return status
     finally:
-        if only is None and not fast:
-            record(root, cfg)
+        record(root, digest, status)

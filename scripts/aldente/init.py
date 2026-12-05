@@ -52,6 +52,6 @@ def write(root):
 
 
 def print_hooks():
-    print("Add to ~/.claude/settings.json (merge with existing hooks):")
+    print("Merge these hooks into .claude/settings.json for one repo or ~/.claude/settings.json for all repos.")
     print(json.dumps(HOOKS, indent=2))
     return 0

@@ -26,6 +26,7 @@ import gitdiff
 import feature_loop
 import debug_bisect
 import hooks
+import project_context
 import llm_evals
 import onboard
 import owner
@@ -37,6 +38,7 @@ import metrics
 import init
 
 PACK = Path(__file__).resolve().parents[2]
+SKILLS = PACK / "skills"
 UI = (".tsx", ".jsx", ".vue", ".svelte", ".css", ".scss", ".sass", ".less", ".html", ".astro", ".swift", ".dart", ".erb", ".jinja", ".j2", ".twig", ".blade.php", ".xaml")
 UI_PATH = ("/res/layout", "/views/", "/screens/", "/components/", "/ui/", "Compose", "Screen.kt", "View.kt", "Activity.kt")
 RISK = {
@@ -89,10 +91,10 @@ def _guard(a, root, cfg, base):
 
 
 def _ci(a, root, cfg, base):
-    if a.only and a.only not in ("guard", "quality", "rules", "ui") and a.only not in cfg["commands"]:
+    if not cfg.get("_error") and a.only and a.only not in ("guard", "quality", "rules", "ui") and a.only not in cfg["commands"]:
         print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, rules, ui, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
         return 2
-    return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
+    return ci.run(root, cfg, base, ci.Selection(a.only, a.fast and not a.only), a.proof)
 
 
 def _slop(a, root, cfg, base):
@@ -136,26 +138,34 @@ def _qa(a, root, cfg, base):
     return qa.run_once(root, cfg, a, afk_loop.BRIEFS)
 
 
-def _hook(a, root, cfg, base):
-    if a.event == "session-start":
-        return hooks.session_start(PACK / "skills" / "aldente" / "SKILL.md")
+def _hook(a):
     try:
         event = json.loads(sys.stdin.read() or "{}", strict=False)
-    except ValueError as e:
-        print(f"aldente hook: unreadable event JSON ({e}); skipping", file=sys.stderr)
+        cwd = Path(event.get("cwd") or Path.cwd())
+    except (ValueError, TypeError, AttributeError) as e:
+        print(f"aldente hook: invalid event ({e})", file=sys.stderr)
         return 0
-    top = gitdiff.git(Path(event.get("cwd") or root), "rev-parse", "--show-toplevel", check=False).strip()
-    root = Path(top) if top else Path(event.get("cwd") or root)
+    if not cwd.is_dir():
+        print(f"aldente hook: working directory does not exist: {cwd}", file=sys.stderr)
+        return 0
+    top = gitdiff.git(cwd, "rev-parse", "--show-toplevel", check=False).strip()
+    if not top and a.event in ("session-start", "prompt"):
+        return 0
+    root = Path(top) if top else cwd
     cfg = config.load(root, infer=False)
+    if a.event == "session-start":
+        return hooks.session_start(root, cfg, SKILLS / "aldente" / "SKILL.md")
     if a.event == "prompt":
-        inside = gitdiff.git(root, "rev-parse", "--is-inside-work-tree", check=False).strip() == "true"
-        return hooks.prompt(event, root, cfg, PACK / "skills" / "aldente" / "SKILL.md") if inside else 0
+        return hooks.prompt(event, root, cfg, SKILLS / "aldente" / "SKILL.md")
     return (hooks.pre_tool if a.event == "pre-tool" else hooks.stop)(event, root, cfg)
 
 
 BASE = [("--base", {})]
 PROOF = [("--proof", {"default": "", "help": "extra text with Proof:/Justification: lines"})]
 COMMANDS = {
+    "context": ("show repository context and a skill's instructions for any coding agent",
+                lambda a, r, c, b: project_context.show(r, c, SKILLS / a.skill / "SKILL.md"),
+                [("skill", {"nargs": "?", "default": "aldente", "choices": sorted(p.parent.name for p in SKILLS.glob("*/SKILL.md"))})]),
     "guard": ("scan the diff for cheats and bloat", _guard, BASE + PROOF + [("--diff", {"help": "scan a unified diff file instead of git"})]),
     "ci": ("guard, quality, then the project commands, fail-fast", _ci, BASE + PROOF + [("--only", {}), ("--fast", {"action": "store_true", "help": "guard, quality, lint and typecheck only"})]),
     "route": ("size the change and list stages and risk checks", lambda a, r, c, b: route(r, c, b), BASE),
@@ -186,7 +196,7 @@ COMMANDS = {
     "cicd": ("audit GitHub Actions workflows for slop and holes, or --print a lean one for this repo", lambda a, r, c, b: cicd.run(r, a.print),
              [("--print", {"action": "store_true", "help": "print a lean ci.yml for this repo instead"})]),
     "onboard": ("what aldente would set up in this repo, read from the code; changes nothing", lambda a, r, c, b: onboard.run(r, c), []),
-    "own": ("is the owner brief (.aldente/owner.toml) backed by evidence, so the repo can be handed over; lists the gaps",
+    "own": ("check the owner brief (.aldente/owner.toml), including optional user journeys",
             lambda a, r, c, b: owner.run(r), []),
     "metrics": ("revert rate, commits over 200 lines, and mixed dependency commits in a git range",
                 lambda a, r, c, b: metrics.run(r, a.range or f"{b}..HEAD"),
@@ -210,9 +220,11 @@ def main(argv=None):
             p.add_argument(flag, **opts)
         p.set_defaults(handler=handler)
     a = ap.parse_args(argv)
+    if a.cmd == "hook":
+        return a.handler(a)
     root = root_dir()
     cfg = config.load(root)
-    if cfg.get("_error") and a.cmd != "hook":
+    if cfg.get("_error") and a.cmd not in ("context", "ci"):
         print(f"WARN {cfg['_error']}", file=sys.stderr)
     return a.handler(a, root, cfg, getattr(a, "base", None) or cfg["project"]["base"])
 

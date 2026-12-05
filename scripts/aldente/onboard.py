@@ -87,7 +87,7 @@ def repo_map(root, cfg, files):
     lines.append("protected: " + ", ".join(cfg["paths"]["protected"]))
     pause = [p for p in (cfg.get("pause") or {}).get("always") or [] if p]
     lines.append("pause: " + (", ".join(pause) if pause else "(none)"))
-    skills = "Skills stay global. The skill gate loads them. Do not copy skills into this repo."
+    skills = "Run `aldente context` before editing. Load other skills by name or read them with `aldente context <skill>`."
     lines.append(skills)
     if len(lines) > 100:
         lines = lines[:99] + [skills]

@@ -53,10 +53,34 @@ def bet_gaps(root, bets):
     return gaps
 
 
+def text_items(values):
+    return isinstance(values, list) and bool(values) and all(isinstance(v, str) and v.strip() for v in values)
+
+
+def journey_gaps(journeys):
+    if not isinstance(journeys, list):
+        return ["journey: use [[journey]] entries"]
+    gaps = []
+    for i, journey in enumerate(journeys, 1):
+        if not isinstance(journey, dict):
+            gaps.append(f"journey {i}: use a [[journey]] entry")
+            continue
+        title = journey.get("title")
+        if not isinstance(title, str) or not title.strip():
+            gaps.append(f"journey {i}: title needs text")
+        if "check" in journey and (not isinstance(journey["check"], str) or not journey["check"].strip()):
+            gaps.append(f"journey {i}: check needs a configured check name")
+        for field in ("steps", "expect"):
+            if not text_items(journey.get(field)):
+                gaps.append(f"journey {i}: {field} needs a non-empty list of text entries")
+    return gaps
+
+
 def template():
     head = f"# {BRIEF}: the owner brief (aldente-own). Evidence is {KINDS}.\n"
     body = "".join(f'\n[{n}]  # {what}\nsays = ""\nevidence = []\n' for n, what in SECTIONS.items())
-    return head + body + '\n[[bet]]  # up to 5, best first\ntitle = ""\nwhy = ""\nevidence = []\nsize = 0\n'
+    journey = '\n# [[journey]]  # optional, document a user flow\n# title = "Edit profile"\n# steps = ["Save a new name", "Reload"]\n# expect = ["The new name remains"]\n'
+    return head + body + journey + '\n[[bet]]  # up to 5, best first\ntitle = ""\nwhy = ""\nevidence = []\nsize = 0\n'
 
 
 def run(root):
@@ -69,12 +93,13 @@ def run(root):
     except tomllib.TOMLDecodeError as e:
         print(f"{BRIEF}: {e}")
         return 1
-    gaps = [g for name in SECTIONS for g in section_gaps(root, name, brief.get(name))] + bet_gaps(root, brief.get("bet") or [])
+    gaps = [g for name in SECTIONS for g in section_gaps(root, name, brief.get(name))]
+    gaps += journey_gaps(brief.get("journey", [])) + bet_gaps(root, brief.get("bet") or [])
     for g in gaps:
         print("gap  " + g)
     if gaps:
         print("map mode: close each gap from the code and git history (aldente-map); ask the person once, as "
               "Decision needed (A5:scope), only for what the code cannot tell.")
         return 1
-    print("ready: every section is backed by evidence. Owner mode starts when the person hands the repo over (OW5).")
+    print("ready: owner brief passed its checks. Owner mode starts when the person hands the repo over (OW5).")
     return 0
