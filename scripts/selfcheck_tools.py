@@ -163,16 +163,17 @@ def check_lessons_closed(fail):
 def check_ci_record(fail):
     """Only a full `aldente ci` run marks the tree as judged: --only and --fast do not, and a later edit unmarks it."""
     import ci
+    import gitdiff
     r, _ = repo([("base", {"a.py": "x = 1\n"})])
     cfg = dict(config.load(r), commands={})
     (r / "a.py").write_text("x = 2\n")
     states = []
-    for kw in ({"only": "guard"}, {"fast": True}, {}):
-        captured(lambda: ci.run(r, cfg, "HEAD", **kw))
-        states.append(ci.ran_on_this_tree(r, cfg))
+    for selection in (ci.Selection("guard", False), ci.Selection(None, True), ci.Selection(None, False)):
+        captured(ci.run, r, cfg, "HEAD", selection)
+        states.append(ci.result(r, gitdiff.digest(r, "HEAD")[0]))
     (r / "a.py").write_text("x = 3\n")
-    states.append(ci.ran_on_this_tree(r, cfg))
-    if states != [False, False, True, False]:
+    states.append(ci.result(r, gitdiff.digest(r, "HEAD")[0]))
+    if states != [None, None, 0, None]:
         fail("E10", f"ci record: want --only and --fast unrecorded, a full run recorded, a later edit stale; got {states}")
 
 

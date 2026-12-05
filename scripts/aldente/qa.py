@@ -3,6 +3,8 @@ read them or tune code to them. The QA agent drives the running app like a perso
 its evidence itself: a verdict counts only with a screenshot the agent took, and a scenario that worked may never break."""
 import contextlib
 import datetime
+import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -35,20 +37,34 @@ expect = [
 '''
 
 
+def configured_store(cfg):
+    return os.environ.get("ALDENTE_SCENARIOS") or (cfg.get("qa") or {}).get("scenarios")
+
+
 def store(root, cfg):
-    """Where this repo's holdout scenarios live: outside the repo, keyed by the root commit so every clone finds them."""
-    explicit = os.environ.get("ALDENTE_SCENARIOS") or (cfg.get("qa") or {}).get("scenarios")
+    """Linked worktrees share a holdout store. Independent clones get distinct stores."""
+    explicit = configured_store(cfg)
     if explicit:
         return Path(explicit).expanduser().resolve()
-    first = gitdiff.git(root, "rev-list", "--max-parents=0", "HEAD", check=False).split()
-    repo = first[-1][:12] if first else Path(root).resolve().name
+    common = gitdiff.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False).strip()
+    key = hashlib.sha256(os.fsencode(Path(common or root).resolve())).hexdigest()[:20]
     data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return (data / "aldente" / "scenarios" / repo).resolve()
+    return (data / "aldente" / "scenarios" / key).resolve()
+
+
+def existing_store(root, cfg):
+    directory = store(root, cfg)
+    if not directory.exists() and not configured_store(cfg):
+        first = gitdiff.git(root, "rev-list", "--max-parents=0", "HEAD", check=False).split()
+        legacy = directory.parent / (first[-1][:12] if first else Path(root).resolve().name)
+        if legacy.is_dir():
+            raise SystemExit(f"aldente qa: choose the scenarios for this checkout. Move them from {legacy} to {directory}, or set [qa].scenarios explicitly.")
+    return directory
 
 
 def scenarios(root, cfg):
     """Returns (valid scenarios, problems with the others)."""
-    d = store(root, cfg)
+    d = existing_store(root, cfg)
     out, bad = [], []
     for f in sorted(d.glob("*.toml")) if d.is_dir() else []:
         try:
@@ -70,6 +86,21 @@ def hidden(path, root, cfg):
         return False
     p, s = Path(path).expanduser().resolve(), store(root, cfg)
     return p == s or s in p.parents or p in s.parents
+
+
+@contextlib.contextmanager
+def locked(directory):
+    """Serialize use of an explicitly shared holdout directory before any scenario reads or chmod."""
+    if not directory.is_dir():
+        yield
+        return
+    lock = directory.with_name(directory.name + ".lock")
+    with lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"aldente qa: the scenario store is already in use: {directory}") from None
+        yield
 
 
 @contextlib.contextmanager
@@ -172,7 +203,7 @@ def report(root, cfg, data, sat, scens):
 
 
 def new(root, cfg, title):
-    d = store(root, cfg)
+    d = existing_store(root, cfg)
     d.mkdir(parents=True, exist_ok=True)
     slug = "-".join(w for w in "".join(ch.lower() if ch.isalnum() else " " for ch in title).split())[:50] or "scenario"
     f = d / f"{slug}.toml"
@@ -261,6 +292,11 @@ def holdout(root, cfg):
 def run_once(root, cfg, a, briefs):
     """`aldente qa run`: the QA agent tests the app as checked out now against the hidden scenarios. Prints ids only."""
     root = Path(root).resolve()
+    with locked(store(root, cfg)):
+        return _run_once(root, cfg, a, briefs)
+
+
+def _run_once(root, cfg, a, briefs):
     scens, on = holdout(root, cfg)
     if not on or not scens:
         print("aldente qa run: needs [qa] url (and serve) in aldente.toml and at least one scenario (`aldente qa new <title>`)")

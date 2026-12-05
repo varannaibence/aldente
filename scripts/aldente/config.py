@@ -7,6 +7,7 @@ from pathlib import Path
 DEFAULTS = {
     "project": {"user_language": "", "base": "origin/main"},
     "commands": {},
+    "journey_checks": {},
     "paths": {
         "tests": [
             "test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*",
@@ -34,6 +35,19 @@ def match(path, globs):
     return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(name, g) or fnmatch.fnmatch(path, "*/" + g) for g in globs)
 
 
+def merge_tables(cfg, data):
+    for section, values in data.items():
+        if section in cfg and not isinstance(values, dict):
+            cfg["_error"] = f"aldente.toml: [{section}] must be a table"
+        elif section in cfg and section not in ("commands", "allow"):
+            cfg[section].update(values)
+        else:
+            cfg[section] = values
+    if not isinstance(cfg["project"]["base"], str):
+        cfg["_error"] = "aldente.toml: [project].base must be a string"
+        cfg["project"]["base"] = DEFAULTS["project"]["base"]
+
+
 def load(root, infer=True):
     cfg = json.loads(json.dumps(DEFAULTS))
     f = Path(root) / "aldente.toml"
@@ -44,13 +58,8 @@ def load(root, infer=True):
             data = tomllib.loads(f.read_text())
         except (tomllib.TOMLDecodeError, OSError) as e:
             cfg["_error"] = f"aldente.toml unreadable: {e}"
-    if data:
-        for section, values in data.items():
-            if isinstance(values, dict) and section in cfg and section not in ("commands", "allow"):
-                cfg[section].update(values)
-            else:
-                cfg[section] = values
-    if not cfg["commands"] and infer:
+    merge_tables(cfg, data)
+    if not cfg["commands"] and infer and not cfg.get("_error"):
         try:
             cfg["commands"] = infer_commands(Path(root))
         except (ValueError, TypeError, AttributeError, OSError) as e:

@@ -22,6 +22,7 @@ RUNNER = re.compile(r"\b(jest|vitest|playwright|pytest|insta|npm|pnpm|yarn|bun|n
 TEST_DIRS = {"tests", "test", "__tests__", "spec", "e2e", "testdata"}
 DOC_EXT = tuple("." + e for e in P.DOC_EXT)
 CI_LINE = re.compile(r"^[ \t]*(?:PASS \S+|GATE \S+ (?:FAIL|WARN|FLAKY|ALLOWED)\b)", re.M)
+CI_FAILURE = re.compile(r"^[ \t]*GATE \S+ (?:FAIL|FLAKY)\b", re.M)
 
 
 def _out(decision, reason):
@@ -218,6 +219,12 @@ def slop_problems(text):
     return [f"STOP-SLOP [Z]: {f[3]} at reply line {f[2]}. {f[4]}" for f in found]
 
 
+def receipt_problem(text, files, status):
+    if _code_diff(files) and status not in (None, 0) and not CI_FAILURE.search(text or ""):
+        return "STOP-EVIDENCE [R1]: the full CI run failed. Fix the failed check or report its failing GATE line."
+    return missing_ci_line(text, files, status is not None)
+
+
 def tree_problems(root, cfg, text):
     """A changed tree needs ci evidence and a clean guard, unless the hook already found this exact tree green."""
     try:
@@ -225,12 +232,15 @@ def tree_problems(root, cfg, text):
             return []
         digest, files, _ = gitdiff.digest(root, cfg["project"]["base"])
         cache = Path(root) / gitdiff.git(root, "rev-parse", "--git-dir", check=False).strip() / "aldente" / "stop-green"
-        if not files or (cache.exists() and cache.read_text() == digest):
+        if not files:
             return []
-        evidence = missing_ci_line(text, files, ci.ran_on_this_tree(root, cfg))
+        status = ci.result(root, digest)
+        if status == 0 and cache.exists() and cache.read_text() == digest:
+            return []
+        evidence = receipt_problem(text, files, status)
         blocked, lines, _ = ci.guard(root, cfg, cfg["project"]["base"], text or "")
         problems = ([evidence] if evidence else []) + [l for l in lines if " FAIL " in l]
-        if not blocked and not evidence:  # a tree whose ci was never shown is not green, so the next turn checks it again
+        if status == 0 and not blocked and not evidence:
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(digest)
         return problems

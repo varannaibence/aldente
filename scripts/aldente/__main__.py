@@ -91,10 +91,10 @@ def _guard(a, root, cfg, base):
 
 
 def _ci(a, root, cfg, base):
-    if a.only and a.only not in ("guard", "quality", "rules", "ui") and a.only not in cfg["commands"]:
+    if not cfg.get("_error") and a.only and a.only not in ("guard", "quality", "rules", "ui") and a.only not in cfg["commands"]:
         print(f"aldente ci: no command named '{a.only}'. Known: guard, quality, rules, ui, {', '.join(cfg['commands']) or '(none)'}. Copy the reproduce: command from the GATE line.")
         return 2
-    return ci.run(root, cfg, base, a.only, a.fast and not a.only, a.proof)
+    return ci.run(root, cfg, base, ci.Selection(a.only, a.fast and not a.only), a.proof)
 
 
 def _slop(a, root, cfg, base):
@@ -224,7 +224,7 @@ def main(argv=None):
         return a.handler(a)
     root = root_dir()
     cfg = config.load(root)
-    if cfg.get("_error") and a.cmd != "context":
+    if cfg.get("_error") and a.cmd not in ("context", "ci"):
         print(f"WARN {cfg['_error']}", file=sys.stderr)
     return a.handler(a, root, cfg, getattr(a, "base", None) or cfg["project"]["base"])
 
