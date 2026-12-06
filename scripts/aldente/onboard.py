@@ -99,7 +99,7 @@ def manifest_pins(root):
         go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
     except OSError:
         go = ""
-    if re.search(r"^[ \t]*toolchain[ \t]+go\d+\.\d+\.\d+[ \t]*(?://[^\r\n]*)?\r?$", go, re.M):
+    if re.search(r"^[ \t]*toolchain[ \t]+go1\.\d+(?:\.\d+|(?:beta|rc)\d+)(?:-[^\s/\\]+)?[ \t]*(?://[^\r\n]*)?\r?$", go, re.M):
         out.append("go.mod toolchain")
     return out
 

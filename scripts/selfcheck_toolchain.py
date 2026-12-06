@@ -51,10 +51,13 @@ def check_onboard_pin_table(fail):
         (".tool-versions", "# python 3.9\n  python 3.12.4 # ci\n", ".tool-versions"),
         ("rust-toolchain.toml", '[toolchain]\n  channel = "1.83.0"\n', "rust-toolchain.toml"),
         ("go.mod", "module x\n\n  toolchain go1.22.5 // ci\n", "go.mod toolchain"),
+        ("go.mod", "module x\n\ntoolchain go1.24.2-custom\n", "go.mod toolchain"),
+        ("go.mod", "module x\n\ntoolchain go1.25rc1-custom\n", "go.mod toolchain"),
         (".tool-versions", "# python 3.12.4\n", None),
         ("go.mod", "module x\n\ntoolchain default\n", None),
         ("go.mod", "module x\n\ntoolchain go1.22.5junk\n", None),
         ("go.mod", "module x\n\ntoolchain go1.22.5 extra\n", None),
+        ("go.mod", "module x\n\ntoolchain go1.24.2-custom/bin\n", None),
     ]
     for name, text, pin in cases:
         r = python_project()
