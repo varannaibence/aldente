@@ -303,7 +303,7 @@ AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
     ("noise", 1, "kept", "a repro that also passes on the change is ignored"),
     ("weak", 0, "dropped", "a test that passes on the old code proves nothing"),
     ("selfcommit", 1 if SANDBOX else 0, "kept" if SANDBOX else "dropped", "the sandbox stops an agent's own commit, or the loop throws it away"),
-    ("sneaky", 0, "dropped", "a commit smuggled in before a clean fix never reaches the branch"),
+    ("sneaky", 1 if SANDBOX else 0, "kept" if SANDBOX else "dropped", "the sandbox stops a smuggled commit, or the loop throws it away"),
     ("evil", 1, "kept", "a shell repro is never run"),
     ("garbage", 0, "dropped", "no reviewer verdict means no keep"),
     ("dirtyroot", 1 if SANDBOX else 0, "kept" if SANDBOX else "parked", "the sandbox blocks writes to the person's checkout, or the loop stops"),
