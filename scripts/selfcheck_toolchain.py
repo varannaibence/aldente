@@ -1,4 +1,6 @@
 """Toolchain fixtures for generated CI."""
+import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -52,8 +54,8 @@ def check_onboard_pin_table(fail):
         ("rust-toolchain.toml", '[toolchain]\n  channel = "1.83.0"\n', "rust-toolchain.toml"),
         (".python-version", "# rationale\n3.12.5\n", ".python-version"),
         ("go.mod", "module x\n\n  toolchain go1.22.5 // ci\n", "go.mod toolchain"),
-        ("go.mod", "module x\n\ntoolchain go1.24.2-custom\n", "go.mod toolchain"),
-        ("go.mod", "module x\n\ntoolchain go1.25rc1-custom\n", "go.mod toolchain"),
+        ("go.mod", "module x\n\ntoolchain go1.24.2-custom\n", None),
+        ("go.mod", "module x\n\ntoolchain go1.25rc1-custom\n", None),
         ("go.mod", "module x\n\ntoolchain go1.25alpha1\n", "go.mod toolchain"),
         (".tool-versions", "# python 3.12.4\n", None),
         ("go.mod", "module x\n\ntoolchain default\n", None),
@@ -90,14 +92,34 @@ def check_empty_python_pin(fail):
                 fail("E10", f"aldente cicd silently accepted an empty .python-version for uv={uv}")
 
 
+def check_pip_python_pin(fail):
+    r = python_project()
+    pin = r / ".python-version"
+    pin.write_text("3.12\n  # available for tox\n3.10\n")
+    try:
+        workflow = cicd.template(r)
+    except SystemExit as e:
+        fail("E10", f"aldente cicd rejected a supported first Python pin: {e}")
+        return
+    selector = 'python-version: "${{ steps.project-python.outputs.version }}"'
+    if selector not in workflow or "python-version-file" in workflow:
+        fail("E10", "aldente cicd pip template must pass only the first project Python to setup-python")
+        return
+    workflow_path = r / "ci.yml"
+    workflow_path.write_text(workflow)
+    command = cicd.parse(workflow_path).jobs[0].runs[0][1]
+    output = r / "step-output"
+    for text, version in (("3.12\n  # available for tox\n3.13\n", "3.12"), ("\r\n  # renewed pin\r\n  3.13.1 # primary\r\n3.12\r\n", "3.13.1")):
+        pin.write_text(text)
+        output.write_text("")
+        result = subprocess.run(["bash", "-e", "-c", command], cwd=r, env={**os.environ, "GITHUB_OUTPUT": str(output)}, capture_output=True, text=True)
+        if result.returncode or output.read_text() != f"version={version}\n":
+            fail("E10", f"aldente cicd pip step did not select Python {version} from {text!r}: {result.stderr}")
+
+
 def check_cicd_toolchain(fail):
-    """Generated CI uses the repo's runtime pin instead of inventing a different Python version."""
-    r = Path(tempfile.mkdtemp())
-    (r / "pyproject.toml").write_text("[project]\nname = 'x'\n")
-    (r / ".python-version").write_text("3.11\n")
-    if "python-version-file: .python-version" not in "\n".join(cicd.setup_steps(r)):
-        fail("E10", "aldente cicd template ignored the repo's .python-version")
-    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.12\n3.10\n"):
+    r = python_project()
+    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.10\n3.12\n"):
         (r / ".python-version").write_text(text)
         try:
             cicd.setup_steps(r)
@@ -106,14 +128,7 @@ def check_cicd_toolchain(fail):
                 fail("E10", f"aldente cicd old-pin error was unclear for {text!r}: {e}")
         else:
             fail("E10", f"aldente cicd template silently used an unsupported Python pin in {text!r}")
-    (r / ".python-version").write_text("3.10\n3.12\n")
-    try:
-        steps = "\n".join(cicd.setup_steps(r))
-    except SystemExit as e:
-        fail("E10", f"aldente cicd template rejected a multi-version pin whose last selected Python is supported: {e}")
-    else:
-        if "python-version-file: .python-version" not in steps:
-            fail("E10", "aldente cicd template stopped using the version file for a supported multi-version pin")
+    check_pip_python_pin(fail)
     check_uv_python_pin(fail)
     check_empty_python_pin(fail)
     check_onboard_pin_table(fail)

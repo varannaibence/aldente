@@ -233,12 +233,23 @@ def uses_uv_project(root):
     return not (root / "package.json").exists() and (root / "uv.lock").exists() and any((root / name).exists() for name in ("pyproject.toml", "requirements.txt"))
 
 
+PROJECT_PYTHON_STEP = r'''      - name: Read project Python
+        id: project-python
+        run: |
+          version=$(awk '{ sub(/\r$/, "") } NF && $1 !~ /^#/ { split($1, parts, "/"); print parts[1]; exit }' .python-version)
+          if [ -z "$version" ]; then
+            printf '%s\n' '.python-version is empty; write a Python version or remove the file' >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"'''
+
+
 def python_steps(root):
     pin = root / ".python-version"
     pinned = pin.exists()
     lines = pin.read_text(errors="ignore").splitlines() if pinned else []
-    versions = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
-    if pinned and not versions:
+    first = next((line.split()[0] for line in lines if line.strip() and not line.lstrip().startswith("#")), "")
+    if pinned and not first:
         raise SystemExit("aldente cicd: .python-version is empty; write a Python version or remove the file")
     if uses_uv_project(root):
         return [
@@ -246,14 +257,17 @@ def python_steps(root):
             "      - uses: astral-sh/setup-uv@v6",
             "      - run: uv sync --locked",
         ]
-    if pinned:
-        selected = versions[-1]
+    pre = []
+    selector = 'python-version: "3.12"'
+    if first:
+        selected = first.partition("/")[0]
         m = re.match(r"^(\d+)\.(\d+)", selected)
         if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
             raise SystemExit(f"aldente cicd: .python-version pins Python {selected}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
-    selector = "python-version-file: .python-version" if pinned else 'python-version: "3.12"'
+        pre = [PROJECT_PYTHON_STEP]
+        selector = 'python-version: "${{ steps.project-python.outputs.version }}"'
     install = "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
-    return [f"      - uses: actions/setup-python@v6\n        with: {{ {selector}, cache: pip }}", f"      - run: {install}"]
+    return pre + [f"      - uses: actions/setup-python@v6\n        with: {{ {selector}, cache: pip }}", f"      - run: {install}"]
 
 
 def setup_steps(root):

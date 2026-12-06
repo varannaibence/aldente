@@ -91,7 +91,7 @@ def pinned_file(root, name):
 
 
 _GO_DECIMAL = r"(?:0|[1-9][0-9]*)"
-GO_TOOLCHAIN = re.compile(rf"^[ \t]*toolchain[ \t]+go1\.{_GO_DECIMAL}(?:\.{_GO_DECIMAL}|[a-z]+(?:{_GO_DECIMAL})?)(?:-[^\s/\\]+)?[ \t]*(?://[^\r\n]*)?\r?$", re.M)
+GO_TOOLCHAIN = re.compile(rf"^[ \t]*toolchain[ \t]+go1\.{_GO_DECIMAL}(?:\.{_GO_DECIMAL}|[a-z]+(?:{_GO_DECIMAL})?)[ \t]*(?://[^\r\n]*)?\r?$", re.M)
 
 
 def manifest_pins(root):
