@@ -20,7 +20,7 @@ description: Drive the product's interface the way a person does, in a real brow
 - I9 At 390 px: no horizontal scroll, and every primary action visible without scrolling when the criterion needs it.
 - I10 Exploratory pass, for new screens or flows and LARGE changes only: at most 30 actions as a careless user. Double-click submit, go back mid-flow, refresh after submit, submit empty and invalid input, open two tabs. Check the console after each action. `aldente ui --monkey 40` adds seeded random use; each failure prints its replay seed. Every bug found becomes a failing test first.
 - I11 Driver: `playwright-cli` (`open`, `snapshot`, `click e3`, `fill e5 "text"`, `console`, `screenshot`) when you have a shell; the host's browser tool or Playwright MCP when you do not. Native mobile uses Maestro flows in `.maestro/<flow>.yaml`, or the simulator tool for exploration.
-- I12 Evidence stays out of the repo: Playwright's gitignored `test-results/`, or `.git/aldente/ui/<journey>-<viewport>/` (trace, screenshots, diff). The report gets a table: journey, viewport, result, screenshot path.
+- I12 Evidence stays out of the repo, in Playwright's gitignored `test-results/` (trace, screenshots, diff). The report gets a table: journey, viewport, result, screenshot path.
 
 ## Don't
 
