@@ -1,6 +1,6 @@
 ---
 name: aldente-team
-description: Split work across several agents and staff each piece with the cheapest model and effort that still passes its check. Decides what runs at once and what in order, writes self-contained briefs, keeps one integrator, and moves a piece to a stronger model only after a failed check. Use when a task splits into parts for subagents or parallel sessions, or when model choice and token cost matter.
+description: Split work across agents, staff each piece for its check, write self-contained briefs and keep one integrator. Use when a task splits across subagents or parallel sessions, when model choice and token cost matter, or when handing a change or service over to a person.
 ---
 
 # aldente-team
@@ -31,6 +31,15 @@ Prices per million input and output tokens (Anthropic API, November 2026): Haiku
 - TM10 Judge cost per kept change, not per call: a cheap worker that needs three tries costs more than one Sonnet pass. Move a role to a cheaper model only after its kept count holds on real runs (`aldente afk report`).
 - TM11 Unattended runs take their staffing from `[afk]` in `aldente.toml`, which stays human-only: propose the lines, for example `scouts = ["claude -p --model sonnet --permission-mode plan"]`, and let the person paste them.
 - TM12 Record the staffing in the reply or PR body, one row per piece: piece, model, effort, check, result.
+
+## Handoff to a person
+
+Keep the handoff in the existing issue, PR or runbook. Agree with the receiving maintainer on what they own and when they take it over.
+
+- Link the commit or release, the acceptance criteria, and the shortest command that verifies the change. Say which checks ran and which still need a person.
+- Name the next action and its owner. Include pending decisions, their decision maker, and the evidence and tradeoffs needed to decide.
+- For a service, link the dashboard, runbook, rollback and on-call contact. Name known failure modes and the first action on a page.
+- Ask the new owner to confirm receipt and access through the team's usual channel. Record the remaining blocker and current owner until the transfer is accepted.
 
 ## Don't
 

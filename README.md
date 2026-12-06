@@ -18,8 +18,8 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | Skill | What it does |
 |---|---|
 | `aldente` | the core rules and the size-routed stages |
-| `aldente-design` | seams, types, registries, API contracts a weaker agent extends safely |
-| `aldente-product` | domain-expert depth; the system decides so the user does less |
+| `aldente-design` | seams, types, registries, API contracts, personal data governance and recovery drills |
+| `aldente-product` | domain modeling, fewer user decisions, release outcomes and experiment decisions |
 | `aldente-verify` | tests, formal and runtime checks, red-check fixing |
 | `aldente-cicd` | lean CI/CD from one `aldente ci` job, and cutting bloated pipelines down |
 | `aldente-ui-tester` | drive the UI like a person in a real browser |
@@ -40,9 +40,9 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-security` | threat model, authorization matrix tests, safe-by-construction APIs, `aldente security` (gitleaks, osv-scanner, semgrep) |
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
-| `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
+| `aldente-release` | changelog and semver from commits (`aldente changelog`), migrations, flags, rollback, production observability and incident response |
 | `aldente-own` | tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
-| `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
+| `aldente-team` | `/aldente-team`: split work across agents, staff each piece for its check, keep one integrator and hand off to a human owner |
 
 ## Install
 

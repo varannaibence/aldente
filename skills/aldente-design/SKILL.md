@@ -1,6 +1,6 @@
 ---
 name: aldente-design
-description: Module seams, data types, registries and API contracts that stay easy to extend, replace and maintain, even for a weaker agent. Use when adding a module, endpoint, schema or data type, adding a variant of an existing concept, or changing a module's exports, signature or wire format.
+description: Module seams, data types, registries and API contracts that stay easy to extend and replace. Use when adding a module, endpoint, schema, data type or variant, changing an exported contract, or designing personal data handling, retention, export, deletion, backup or disaster recovery.
 ---
 
 # aldente-design
@@ -19,6 +19,18 @@ description: Module seams, data types, registries and API contracts that stay ea
 - M10 External API contracts are versioned and additive. Never change what an existing field means. Use stable error codes, idempotency keys on retried writes, cursor pagination, and size limits on every input.
 - M11 Files stay at `limits.file_lines` (default 400) or fewer and functions at `limits.func_lines` (default 60) or fewer. The guard fails a new file over budget and an over-budget file that grows.
 - M12 Weaker-agent test before done: an agent that reads only the seam file, its types and one sibling must be able to add the next case correctly, with the type checker rejecting a wrong shape. If one new variant touches more than 5 files, that count is P2 proof the structure is wrong.
+
+## Data governance and recovery
+
+Use the existing data inventory and recovery runbook. Link release and rollback proof from [aldente-release](../aldente-release/SKILL.md) for schema changes. Run drills against isolated copies with synthetic or approved masked data.
+
+| Check | Evidence |
+|---|---|
+| Personal data (PII) inventory | Trace each category from collection to primary stores, queues, logs, analytics, backups and processors. Record purpose, owner, access and protection for each copy. Collect the minimum fields the purpose needs. |
+| Retention | Record retention periods, their source, the expiry mechanism and approved exceptions such as legal holds. Check deletion at the expiry boundary across copies, including processor requests and backup expiry. |
+| Export and delete | Verify identity and account scope. Test a complete export and a retried deletion across all stores and processors. Cover denial for another account and partial failure. Keep evidence of completion without recording the exported data. |
+| Backup-restore drill | Restore a backup to an isolated environment and replay permitted changes. Reapply deletions made since the backup before making restored data available. Check counts, domain invariants and a core journey. Compare measured data loss and time to recover with agreed targets (RPO and RTO). |
+| Disaster or broken migration | Rehearse losing the primary store and a failed migration after partial writes. Show when to stop writes, choose a compatible rollback or recover the last known good point, and reconcile writes made since that point. Name who can approve reopening and what must pass first. |
 
 ## Don't
 
