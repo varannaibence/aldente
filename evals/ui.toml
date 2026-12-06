@@ -1,5 +1,6 @@
 # Each page under evals/ui/ renders at 1440x900 and 390x844. expect is the exact set of ui_audit rule ids that fire
-# across both renders. Every rule fires on some page; the quiet pages (expect = []) guard honest design.
+# across both renders. block lists findings that fail a normal audit.
+# Every rule fires on some page; the quiet pages (expect = []) guard honest design.
 # After changing a page or the collector: python3 scripts/selfcheck.py --regen-ui
 
 [[page]]
@@ -21,7 +22,9 @@ expect = ["S-cards", "S-glass", "S-glow"]
 [[page]]
 file = "ux.html"
 expect = ["U-contrast", "U-cut", "U-errors", "U-focus", "U-line", "U-name", "U-overflow", "U-target", "U-tiny", "X-choices"]
+block = ["U-contrast", "U-cut", "U-errors", "U-focus", "U-name", "U-overflow", "U-target"]
 
 [[page]]
 file = "tokens.html"
 expect = ["T-color", "T-font", "T-radius", "T-size", "T-space"]
+token_block = ["T-color", "T-font", "T-radius", "T-size"]

@@ -91,12 +91,6 @@ def _pre_bash(cmd, cfg):
     return _out("ask", f"[A4] '{pause}' is on this project's pause list.") if pause else 0
 
 
-def _new_doc(tool, path, rel, cfg):
-    name = rel.rsplit("/", 1)[-1]
-    allowed = match(rel, cfg["docs"]["allowed"]) or match(rel, cfg["paths"]["tests"]) or P.NON_DOC.search(name)
-    return tool == "Write" and rel.endswith(DOC_EXT) and not Path(path).exists() and not allowed
-
-
 def _pre_edit(event, tool, inp, root, cfg):
     path = inp.get("file_path") or inp.get("notebook_path") or ""
     try:
@@ -108,8 +102,6 @@ def _pre_edit(event, tool, inp, root, cfg):
         return _out(*gated)
     if match(rel, cfg["paths"]["protected"]):
         return _out("ask", f"[G10] {rel} is a protected path (a gate, CI or aldente.toml). Edit it only if the task needs it, and add Justification: to the reply.")
-    if _new_doc(tool, path, rel, cfg):
-        return _out("ask", f"[D1] {rel} would be a new doc file. Plans and summaries go in the reply, the why in the commit, setup in the existing README. Approve only if the user asked for this file.")
     return 0
 
 

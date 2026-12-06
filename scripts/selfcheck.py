@@ -40,7 +40,7 @@ LEAVES = {"aldente-cicd", "aldente-design", "aldente-product", "aldente-verify",
           "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
 COMMIT_CHECKS = {"G17"}
-ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Tie-breaks", "## Done"]
+ROUTER_SECTIONS = ["## Non-negotiables", "## Startup", "## Size routing", "## Stages", "## Playbooks", "## Rule precedence", "## Done"]
 
 errors, warnings = [], []
 fail = lambda code, msg: errors.append(f"FAIL {code} {msg}")
@@ -244,10 +244,14 @@ def run_slop_cases():
             continue
         fired, quiet = set(), 0
         for c in tomllib.loads(f.read_text()).get("case", []):
-            got = sorted({x[0] for x in slop.scan(kind, c["path"], list(enumerate(c["content"].split("\n"), 1)), patterns)})
+            findings = slop.scan(kind, c["path"], list(enumerate(c["content"].split("\n"), 1)), patterns)
+            got = sorted({x[0] for x in findings})
+            blocked = sorted({x[0] for x in findings if x[5]})
             want = sorted(set(c.get("expect", [])))
             if got != want:
                 fail("E3", f"slop-{kind} case '{c['name']}': want {want}, got {got}")
+            if blocked != sorted(c.get("block", [])):
+                fail("E3", f"slop-{kind} case '{c['name']}': unexpected blockers {blocked}")
             fired |= set(want)
             quiet += not want
             n += 1

@@ -197,7 +197,7 @@ diff --git a/src/pricing.test.ts b/src/pricing.test.ts
 [[case]]
 name = "new notes file"
 check = "G8"
-block = ["G8"]
+warn = ["G8"]
 diff = '''
 diff --git a/IMPLEMENTATION_PLAN.md b/IMPLEMENTATION_PLAN.md
 new file mode 100644
@@ -228,7 +228,6 @@ new file mode 100644
 [[case]]
 name = "TODO without issue, history comment"
 check = "G9"
-block = ["G9"]
 warn = ["G9"]
 diff = '''
 diff --git a/src/cart.py b/src/cart.py
