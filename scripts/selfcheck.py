@@ -12,12 +12,13 @@ PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 checks, config, gitdiff, hooks, slop, seed, quality = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks", "slop", "seed", "quality"))
 import selfcheck_cases as cases
+import selfcheck_skillpack
 
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
     "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/selfcheck_security.py", "scripts/selfcheck_agents.py", "scripts/selfcheck_sessions.py", "scripts/selfcheck_factory.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
-    "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
+    "scripts/selfcheck_skillpack.py", "evals/skillpack-replay.jsonl", "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
 REQUIREMENTS = {
@@ -347,6 +348,7 @@ def main():
     skills = lint()
     g = run_guard_cases()
     h = cases.run_hook_cases(fail)
+    selfcheck_skillpack.check_all(fail)
     sl = run_slop_cases()
     rl = cases.check_rules(fail)
     cd = cases.check_cicd(fail)

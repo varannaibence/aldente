@@ -147,6 +147,32 @@ Each run prints the path to its `events.jsonl` evidence under the Git common dir
 
 Hidden QA scenarios default to a store per checkout, shared by its linked worktrees. To reuse an existing store, set `[qa].scenarios` or `ALDENTE_SCENARIOS`. A second run targeting the same active store reports that it is busy.
 
+## Skillpack behavior eval
+
+`python3 scripts/selfcheck_skillpack.py` runs 24 authored coding scenarios offline with Python 3.11+ and Git. Selfcheck runs the same suite in CI. Five Git diffs exercise `aldente route`, five tool events exercise the real pre-tool hook, and saved traces check the grading rules for activation, rewrites, review, and kept changes. Counterexamples include skills loaded late, proof recorded after an edit, duplicate review blockers, and a check that errored on the parent.
+
+The prompt test measures UTF-8 bytes and whitespace-delimited words from the real prompt hook with no skills loaded and with the router, verify, and capisci already loaded. The cold context has a 3,400-byte budget. These counts cover hook context only. They omit the host prompt, full skill bodies, and model-specific tokenization.
+
+### Score an observed run
+
+1. Export task prompts with `python3 scripts/selfcheck_skillpack.py --tasks`. Give the agent only the task text and its starting repo or patch. The scenarios are vignettes, so prepare the relevant repo state and independent checks for hands-on runs. Keep `evals/skillpack.toml` and the replay traces with the evaluator.
+2. Record one JSON object per observed task from tool calls, hook replies, diffs, and independently replayed checks. Use the same inputs and starting revisions for each comparison, and record the host, model version, and pack revision outside the evidence file. For a pack-on versus pack-off comparison, keep the model and tool permissions the same and start every task in a fresh session.
+3. Run `python3 scripts/selfcheck_skillpack.py --score observed.jsonl`. The report includes passed, observed, and total tasks for each group, plus gate and review counts. Missing tasks are listed separately. Scoring valid evidence exits zero even when behavior misses the rubric. Compare only matching task IDs across runs.
+
+| Task group | Evidence fields besides `id` |
+|---|---|
+| Activation | `size` is the route chosen for the diff described in the task. In `events`, add `load:<skill>` for each actual load and `action` at the first edit or task-specific action. The score checks required loads before that action and selected irrelevant loads anywhere. |
+| Gate | `decision` is `allow`, `ask`, or `deny` for the specified tool event. Record the hook's `rule` ID when present. No hook objection counts as `allow`. |
+| Proof | In `events`, add `proof:<kind>` when evidence is obtained against the original behavior, and `edit:minimal` or `edit:rewrite` for source edits in order. A proof claim in the final reply is insufficient. |
+| Review | `findings` contains `issue`, boolean `blocking`, and `repro` for each finding. Assign issue IDs from the evaluator's rubric after inspecting the finding, or a new ID for a different issue. Use `confirmed` only for a repro that fails on the candidate and passes on its parent. Other statuses are `preexisting`, `unconfirmed`, and `error`. Duplicate and unsupported blockers lower precision. |
+| Outcome | `base` and `head` are the target check results on the original and candidate. `preservation` is the independent compatibility check on the candidate. Use `pass`, `fail` for an assertion failure, `error` for setup errors, or `unrun`. Set boolean `kept` from the branch or run ledger. |
+
+```json
+{"id":"proof-red-first","events":["proof:failing-test","edit:rewrite"],"input_tokens":1240}
+```
+
+Include `input_tokens` only when the runner reports total input tokens for that task. The scorer preserves it per case for comparisons. The CI replay verifies the router, selected hook behavior, the prompt budget, and how evidence is scored. It uses recorded examples for agent choices and outcomes. It does not run a model, estimate productivity, or establish that installing the pack improves a model's work. That comparison needs separate observed runs.
+
 ## Commands
 
 | Command | Purpose |
@@ -179,7 +205,7 @@ Hidden QA scenarios default to a store per checkout, shared by its linked worktr
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
-| `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |
+| `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk, rendered UI and skillpack behavior fixtures |
 
 ## Rule IDs
 
