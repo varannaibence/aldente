@@ -49,4 +49,12 @@ def check_security(fail):
         fail("E10", f"aldente security: licenses did not reach a shorthand osv override: {shorthand_args!r}")
     if rejected != len(bad_configs):
         fail("E10", f"aldente security: unsafe license configs were not rejected ({rejected}/{len(bad_configs)})")
+    scan_commands = []
+    for override in ("osv-scanner scan -r .", "osv-scanner -r scan"):
+        try:
+            scan_commands.append(security.command("osv", {"security": {"licenses": ["MIT"], "osv": override}}, None))
+        except SystemExit:
+            scan_commands.append("")
+    if any("--licenses=MIT" not in cmd for cmd in scan_commands):
+        fail("E10", f"aldente security: licenses did not reach valid scan shorthands: {scan_commands!r}")
 

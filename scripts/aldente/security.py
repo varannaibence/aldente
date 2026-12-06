@@ -67,11 +67,11 @@ def with_licenses(cmd, allowed):
         if all(value == allowed for value in existing):
             return cmd
         raise SystemExit("aldente security: [security].licenses conflicts with --licenses in the osv override")
-    if re.search(r"(?<!\S)scan\s+source(?!\S)", cmd):
-        return re.sub(r"scan\s+source", f"scan source --licenses={allowed}", cmd, count=1)
-    match = re.match(r"^(\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:\S*/)?osv-scanner)(?=\s|$)(.*)$", cmd)
-    if match and "scan" not in args:
-        return f"{match.group(1)} --licenses={allowed}{match.group(2)}"
+    scanner = r"\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:\S*/)?osv-scanner"
+    for pattern in (rf"^({scanner}\s+scan\s+(?:source|image))(?=\s|$)(.*)$", rf"^({scanner}\s+scan)(?=\s|$)(.*)$", rf"^({scanner})(?=\s|$)(.*)$"):
+        match = re.match(pattern, cmd)
+        if match:
+            return f"{match.group(1)} --licenses={allowed}{match.group(2)}"
     raise SystemExit("aldente security: cannot add [security].licenses to this osv override; include the exact --licenses=<ids> flag")
 
 
