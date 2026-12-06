@@ -16,10 +16,63 @@ TOOLS = {
 
 
 def licenses(value):
-    text = ",".join(str(x) for x in value) if isinstance(value, list) else str(value or "")
-    if text and not re.fullmatch(r"[A-Za-z0-9.+-]+(?:,[A-Za-z0-9.+-]+)*", text):
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        text = ",".join(str(x) for x in value)
+    elif isinstance(value, str):
+        text = value
+    else:
+        raise SystemExit("aldente security: [security].licenses must be a list or comma-separated string of SPDX license ids")
+    if not text or not re.fullmatch(r"[A-Za-z0-9.+-]+(?:,[A-Za-z0-9.+-]+)*", text):
         raise SystemExit("aldente security: [security].licenses must be comma-separated SPDX license ids")
+    if any(part.lower() in {"true", "false"} for part in text.split(",")):
+        raise SystemExit("aldente security: true and false are OSV flag values, not SPDX license ids")
     return text
+
+
+def tokens(cmd):
+    try:
+        return shlex.split(cmd)
+    except ValueError:
+        return []
+
+
+def bool_flag(args, name):
+    flag = f"--{name}"
+    for arg in args:
+        if arg == flag:
+            return True
+        if arg.startswith(flag + "="):
+            return arg.split("=", 1)[1].lower() not in {"0", "f", "false", "no"}
+    return False
+
+
+def license_options(args):
+    found = []
+    for arg in args:
+        if arg == "--licenses":
+            found.append("")
+        elif arg.startswith("--licenses="):
+            found.append(arg.split("=", 1)[1])
+    return found
+
+
+def with_licenses(cmd, allowed):
+    args = tokens(cmd)
+    if bool_flag(args, "offline") or bool_flag(args, "offline-vulnerabilities"):
+        raise SystemExit("aldente security: OSV offline scans cannot enforce [security].licenses")
+    existing = license_options(args)
+    if existing:
+        if all(value == allowed for value in existing):
+            return cmd
+        raise SystemExit("aldente security: [security].licenses conflicts with --licenses in the osv override")
+    if re.search(r"(?<!\S)scan\s+source(?!\S)", cmd):
+        return re.sub(r"scan\s+source", f"scan source --licenses={allowed}", cmd, count=1)
+    match = re.match(r"^(\s*(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:\S*/)?osv-scanner)(?=\s|$)(.*)$", cmd)
+    if match and "scan" not in args:
+        return f"{match.group(1)} --licenses={allowed}{match.group(2)}"
+    raise SystemExit("aldente security: cannot add [security].licenses to this osv override; include the exact --licenses=<ids> flag")
 
 
 def command(name, cfg, base):
@@ -30,9 +83,7 @@ def command(name, cfg, base):
     sha = gitdiff.resolve_base(cfg.get("_root", "."), base) if base else None
     cmd = template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
     allowed = licenses(conf.get("licenses")) if name == "osv" else ""
-    if allowed and "--licenses" not in cmd:
-        cmd = cmd.replace("scan source", f"scan source --licenses={allowed}", 1)
-    return cmd
+    return with_licenses(cmd, allowed) if allowed else cmd
 
 
 def run(root, cfg, base, require=False):

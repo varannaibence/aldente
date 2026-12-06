@@ -7,6 +7,8 @@ description: Security pass for changes that touch auth, user input, money, files
 
 `aldente security [--require]` runs installed scanners: gitleaks on new commits (secrets), osv-scanner on lockfiles (vulnerable dependencies, plus licenses when `[security].licenses` is set), semgrep on new code. A missing scanner prints a SKIP line with its install command; `--require` turns that into a FAIL. Commands are overridable in `[security]`.
 
+With `[security].licenses` set, an OSV override that omits the allowlist or runs offline is rejected: a scan that cannot enforce the policy must fail closed.
+
 Add `security = "aldente security"` to `[commands]` to run it in `aldente ci`.
 
 ## Rules
