@@ -109,7 +109,13 @@ def check_pip_python_pin(fail):
     workflow_path.write_text(workflow)
     command = cicd.parse(workflow_path).jobs[0].runs[0][1]
     output = r / "step-output"
-    for text, version in (("3.12\n  # available for tox\n3.13\n", "3.12"), ("\r\n  # renewed pin\r\n  3.13.1 # primary\r\n3.12\r\n", "3.13.1")):
+    pins = (
+        ("3.12\n  # available for tox\n3.13\n", "3.12"),
+        ("\r\n  # renewed pin\r\n  3.13.1 # primary\r\n3.12\r\n", "3.13.1"),
+        (">=3.11 <3.13\n", ">=3.11 <3.13"),
+        ("\ufeff  # primary interpreter\n3.12\n", "3.12"),
+    )
+    for text, version in pins:
         pin.write_text(text)
         output.write_text("")
         result = subprocess.run(["bash", "-e", "-c", command], cwd=r, env={**os.environ, "GITHUB_OUTPUT": str(output)}, capture_output=True, text=True)
@@ -119,7 +125,7 @@ def check_pip_python_pin(fail):
 
 def check_cicd_toolchain(fail):
     r = python_project()
-    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.10\n3.12\n"):
+    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.10\n3.12\n", "\ufeff# rationale\n3.10\n"):
         (r / ".python-version").write_text(text)
         try:
             cicd.setup_steps(r)

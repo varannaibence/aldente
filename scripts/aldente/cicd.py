@@ -236,7 +236,18 @@ def uses_uv_project(root):
 PROJECT_PYTHON_STEP = r'''      - name: Read project Python
         id: project-python
         run: |
-          version=$(awk '{ sub(/\r$/, "") } NF && $1 !~ /^#/ { split($1, parts, "/"); print parts[1]; exit }' .python-version)
+          version=$(LC_ALL=C awk '
+            NR == 1 { sub(/^\357\273\277/, "") }
+            {
+              sub(/^[[:space:]]+/, "")
+              if ($0 == "" || /^#/) next
+              sub(/[[:space:]]+#.*/, "")
+              sub(/\/.*/, "")
+              sub(/[[:space:]]+$/, "")
+              print
+              exit
+            }
+          ' .python-version)
           if [ -z "$version" ]; then
             printf '%s\n' '.python-version is empty; write a Python version or remove the file' >&2
             exit 1
@@ -247,8 +258,8 @@ PROJECT_PYTHON_STEP = r'''      - name: Read project Python
 def python_steps(root):
     pin = root / ".python-version"
     pinned = pin.exists()
-    lines = pin.read_text(errors="ignore").splitlines() if pinned else []
-    first = next((line.split()[0] for line in lines if line.strip() and not line.lstrip().startswith("#")), "")
+    lines = pin.read_text(encoding="utf-8-sig", errors="ignore").splitlines() if pinned else []
+    first = next((line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")), "")
     if pinned and not first:
         raise SystemExit("aldente cicd: .python-version is empty; write a Python version or remove the file")
     if uses_uv_project(root):
