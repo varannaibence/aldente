@@ -89,7 +89,7 @@ def check_security(fail):
     r, _ = repo([("start", {"a.txt": "1"})])
     stubs = Path(tempfile.mkdtemp())
     (stubs / "gitleaks").write_text("#!/bin/sh\necho 'Finding: AKIA... in config.py'\nexit 1\n")
-    (stubs / "osv-scanner").write_text("#!/bin/sh\nexit 0\n")
+    (stubs / "osv-scanner").write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > osv-args\nexit 0\n")
     for f in stubs.iterdir():
         f.chmod(0o755)
     old = os.environ["PATH"]
@@ -97,11 +97,15 @@ def check_security(fail):
     try:
         rc, out = captured(security.run, r, {}, None)
         rc2, out2 = captured(security.run, r, {}, None, True)
+        captured(security.run, r, {"security": {"licenses": ["MIT", "Apache-2.0"]}}, None)
+        osv_args = (r / "osv-args").read_text()
     finally:
         os.environ["PATH"] = old
     want = ["GATE security/gitleaks FAIL", "PASS security/osv", "SKIP security/semgrep"]
     if rc != 1 or [w for w in want if w not in out] or "GATE security/semgrep FAIL" not in out2:
         fail("E10", f"aldente security: want {want} and semgrep FAIL with --require; got {out!r} {out2!r}")
+    if "--licenses=MIT,Apache-2.0" not in osv_args:
+        fail("E10", f"aldente security: configured licenses did not reach osv-scanner: {osv_args!r}")
 
 
 def check_eval(fail):

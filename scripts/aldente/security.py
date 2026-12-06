@@ -1,6 +1,7 @@
 """`aldente security`: the installed scanners on what is new since the base. gitleaks for secrets in commits,
-osv-scanner for vulnerable dependencies, semgrep for risky code. A missing scanner is a visible SKIP, or a FAIL
-with --require. Each command can be replaced or turned off in [security]."""
+osv-scanner for vulnerable dependencies and configured license allowlists, semgrep for risky code. A missing scanner
+is a visible SKIP, or a FAIL with --require. Each command can be replaced or turned off in [security]."""
+import re
 import shlex
 import shutil
 import subprocess
@@ -14,13 +15,24 @@ TOOLS = {
 }
 
 
+def licenses(value):
+    text = ",".join(str(x) for x in value) if isinstance(value, list) else str(value or "")
+    if text and not re.fullmatch(r"[A-Za-z0-9.+-]+(?:,[A-Za-z0-9.+-]+)*", text):
+        raise SystemExit("aldente security: [security].licenses must be comma-separated SPDX license ids")
+    return text
+
+
 def command(name, cfg, base):
     conf = cfg.get("security") or {}
     template = conf.get(name, TOOLS[name][0])
     if template is False:
         return None
     sha = gitdiff.resolve_base(cfg.get("_root", "."), base) if base else None
-    return template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
+    cmd = template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
+    allowed = licenses(conf.get("licenses")) if name == "osv" else ""
+    if allowed and "--licenses" not in cmd:
+        cmd = cmd.replace("scan source", f"scan source --licenses={allowed}", 1)
+    return cmd
 
 
 def run(root, cfg, base, require=False):

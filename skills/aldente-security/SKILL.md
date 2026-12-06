@@ -5,7 +5,7 @@ description: Security pass for changes that touch auth, user input, money, files
 
 # aldente-security
 
-`aldente security [--require]` runs each scanner that is installed: gitleaks on the commits since the base (secrets), osv-scanner on the lockfiles (known vulnerable dependencies), semgrep with its default rules on code new since the base. A missing scanner prints a SKIP line with its install command; `--require` turns that into a FAIL. Commands are overridable in `[security]`.
+`aldente security [--require]` runs installed scanners: gitleaks on new commits (secrets), osv-scanner on lockfiles (vulnerable dependencies, plus licenses when `[security].licenses` is set), semgrep on new code. A missing scanner prints a SKIP line with its install command; `--require` turns that into a FAIL. Commands are overridable in `[security]`.
 
 Add `security = "aldente security"` to `[commands]` to run it in `aldente ci`.
 
@@ -20,7 +20,7 @@ Add `security = "aldente security"` to `[commands]` to run it in `aldente ci`.
 - SC7 Uploads: check size and type by content, store outside the web root under a generated name, serve with `Content-Disposition` and a safe `Content-Type`.
 - SC8 Sessions and tokens: short expiry, rotation on privilege change, revocation that works, rate limits and lockout on login, reset and verification endpoints.
 - SC9 A security fix starts with a failing exploit test (V5), and the threat model line it answers goes in the commit message.
-- SC10 New dependencies pass `aldente security` (osv) and a license check before they land; a finding with a fixed version is fixed, not ignored.
+- SC10 Set `[security].licenses` to the project's SPDX allowlist. New dependencies pass `aldente security` before they land; a vulnerability with a fixed version is fixed, and a license outside the allowlist is removed, overridden in the scanner config with a reason, or escalated as A4 legal.
 
 ## Don't
 
