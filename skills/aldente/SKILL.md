@@ -18,12 +18,12 @@ description: Core working rules for any coding task in any language. Decide and 
 ## Startup
 
 - Read `aldente.toml` if it exists. If not, infer lint, typecheck and test commands from the manifests and continue. Create `aldente.toml` only when the user asks (`aldente init`).
-- Load each matching leaf at its stage. Load edit-specific skills before editing; run live checks and independent review on the built change.
+- Run live checks and independent review in the stages below.
 
 | Signal | Read |
 |---|---|
 | Module seams, types, API contracts or data governance | aldente-design |
-| Domain rules, user decisions or product outcomes | aldente-product |
+| Domain rules, user decisions, UI states or product outcomes | aldente-product |
 | Tests, hooks or red checks | aldente-verify |
 | CI/CD workflows | aldente-cicd |
 | Verify a changed screen or journey in a browser or simulator | aldente-ui-tester |
@@ -81,11 +81,11 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 ## Guide
 
-When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command. Skills combine by stage: each row loads its skills in this order.
+When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command.
 
 | Goal | Combo |
 |---|---|
-| a feature, together | F playbook: aldente-design, aldente-product, build, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
+| a feature, together | F playbook: aldente-design, aldente-product, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
 | a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
 | several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
 | a bug | aldente-debug (`aldente bisect`), then the B playbook |
