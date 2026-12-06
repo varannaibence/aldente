@@ -40,6 +40,55 @@ def executable_token(cmd):
     return ""
 
 
+def simple_args(cmd):
+    lexer = shlex.shlex(cmd.replace("\\\n", ""), posix=True, punctuation_chars="()|;&<>")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        args = list(lexer)
+    except ValueError as e:
+        raise SystemExit(f"aldente security: OSV override with licenses must be a simple argv command: {e}") from e
+    if not args or args[0] != "osv-scanner" or any(set(arg) <= set("()|;&<>") for arg in args):
+        raise SystemExit("aldente security: OSV override with licenses must be a simple osv-scanner argv command without shell operators")
+    if any(ch in arg for arg in args for ch in "$`*?[]"):
+        raise SystemExit("aldente security: OSV override with licenses cannot use shell expansion")
+    return args
+
+
+def bool_flag(args, name):
+    flag = "--" + name
+    for arg in args:
+        if arg == flag:
+            return True
+        if arg.startswith(flag + "="):
+            return arg.split("=", 1)[1].lower() not in {"0", "f", "false", "no"}
+    return False
+
+
+def license_values(args):
+    return [arg.split("=", 1)[1] if "=" in arg else "" for arg in args if arg == "--licenses" or arg.startswith("--licenses=")]
+
+
+def insertion_index(args):
+    if args[1:2] == ["scan"] and len(args) > 2 and args[2] in {"source", "image"}:
+        return 3
+    if args[1:2] == ["scan"]:
+        return 2
+    return 1
+
+
+def license_args(cmd, allowed):
+    args = simple_args(cmd)
+    if bool_flag(args, "offline") or bool_flag(args, "offline-vulnerabilities"):
+        raise SystemExit("aldente security: OSV offline scans cannot enforce [security].licenses")
+    existing = license_values(args)
+    if existing and any(value != allowed for value in existing):
+        raise SystemExit("aldente security: [security].licenses conflicts with --licenses in the osv override")
+    args = [arg for arg in args if arg != "--licenses" and not arg.startswith("--licenses=")]
+    place = insertion_index(args)
+    return args[:place] + ["--licenses=" + allowed] + args[place:]
+
+
 def command(name, cfg, base):
     conf = cfg.get("security") or {}
     template = conf.get(name, TOOLS[name][0])
@@ -49,17 +98,10 @@ def command(name, cfg, base):
             raise SystemExit("aldente security: [security].licenses needs the osv scanner; do not disable osv")
         return None
     sha = gitdiff.resolve_base(cfg.get("_root", "."), base) if base else None
-    return template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
-
-
-def osv_outcome(cmd, root, allowed):
-    r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True, timeout=1800)
-    if not allowed:
-        return r.returncode, r.stdout + r.stderr
-    license_cmd = ["osv-scanner", "scan", "source", f"--licenses={allowed}", "-r", "."]
-    license_run = subprocess.run(license_cmd, cwd=root, capture_output=True, text=True, timeout=1800)
-    output = r.stdout + r.stderr + "\nlicense scan:\n" + license_run.stdout + license_run.stderr
-    return r.returncode or license_run.returncode, output
+    cmd = template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
+    if allowed:
+        license_args(cmd, allowed)
+    return cmd
 
 
 def execute(name, cmd, install, cfg, require):
@@ -72,16 +114,16 @@ def execute(name, cmd, install, cfg, require):
     if not executable:
         print(f"{'GATE security/' + name + ' FAIL | WHAT' if require else 'SKIP security/' + name + ' |'} `{argv0}` is not installed | FIX {install}")
         return bool(require)
-    if name == "osv":
-        rc, output = osv_outcome(cmd, cfg["_root"], allowed)
+    if allowed:
+        r = subprocess.run(license_args(cmd, allowed), cwd=cfg["_root"], capture_output=True, text=True, timeout=1800)
     else:
         r = subprocess.run(cmd, shell=True, cwd=cfg["_root"], capture_output=True, text=True, timeout=1800)
-        rc, output = r.returncode, r.stdout + r.stderr
-    if not rc:
+    output = r.stdout + r.stderr
+    if not r.returncode:
         print(f"PASS security/{name}")
         return 0
     tail = " ".join(output.strip().splitlines()[-6:])[:600]
-    print(f"GATE security/{name} FAIL | WHAT `{cmd}` exited {rc} | FIX fix each finding at its root (SC1-SC10); never add an ignore without a human | EVIDENCE {tail}")
+    print(f"GATE security/{name} FAIL | WHAT `{cmd}` exited {r.returncode} | FIX fix each finding at its root (SC1-SC10); never add an ignore without a human | EVIDENCE {tail}")
     return 1
 
 
