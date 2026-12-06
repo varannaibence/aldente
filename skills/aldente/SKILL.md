@@ -101,6 +101,8 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 - P (rewrite) beats S (small) only with a P2 proof.
 - A registry (M5) needs 3 or more kinds or the same switch in 2 or more places. Below that, S4 wins.
 - Anything outward-facing is A4, whatever else applies.
+- Correctness, security, data loss and user harm outrank style and template avoidance. Never silence either side of a conflict; resolve it or report it.
+- A fact in the project (a type, test, measurement or accepted `aldente.toml` rule) beats a pack default. A preference stated by the person beats both.
 - A blocking guard finding wins. On a warning you may keep the code if the reply shows why it is a false positive.
 
 ## A: Autonomy
@@ -118,7 +120,7 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
   - adding a paid or copyleft dependency
   - anything in `aldente.toml` `pause.always`
 - A5 PREFERENCE (a product or taste call no experiment settles and costly to undo: user-visible copy, pricing, cutting requested scope, an uncertain legal or safety rule): finish all unblocked work, implement your default as one constant, default value or function, then ask once with all questions batched, each with your recommended default.
-- A6 Every question to the user is one line: `Decision needed (<tag>): <question> default: <your pick>`, where tag is `A4:<item>`, `A5:copy`, `A5:pricing`, `A5:scope`, `A5:legal`, `A5:safety` or `A8:stuck`. Ask nothing else. The Stop hook rejects any other question in any language.
+- A6 Every question to the user is one line: `Decision needed (<tag>): <question> default: <your pick>`, where tag is `A4:<item>`, `A5:copy`, `A5:pricing`, `A5:scope`, `A5:legal`, `A5:safety` or `A8:stuck`. Ask nothing else. The Stop hook rejects natural-language questions it recognizes; the structured line is the portable form.
 - A7 Ambiguous request: state in one line the reading the domain expert would most likely mean, and continue in the same turn.
 - A8 Two plausible approaches: prototype both cheaply, measure, keep the winner. After 2 failed attempts with one approach, change approach. After 3 distinct approaches fail, report what you tried with evidence and ask the single narrowest question as `Decision needed (A8:stuck)`.
 - A9 Broken tool or environment: try two alternatives, then report the exact command, the error and what you tried. Never work around it silently.

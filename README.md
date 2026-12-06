@@ -51,6 +51,8 @@ request -> aldente route (TINY | NORMAL | LARGE)
 ./install.sh /path/to/skills      # choose one or more skill directories
 ```
 
+Requires Python 3.11 or newer and Git. The UI audit also needs Node and Playwright in the project being audited.
+
 The installer puts `aldente` in `~/.local/bin`. In each project, ask your agent to use the `aldente` skill. Clients that load [Agent Skills](https://agentskills.io/specification) can open the installed `SKILL.md` files. For an agent with shell access, this also works as a project instruction in `AGENTS.md` or its equivalent:
 
 ```text
@@ -70,7 +72,7 @@ Run `aldente init --hooks` to print the optional Claude Code settings. Add them 
 | PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
 | Stop | checks that a code change has a full `aldente ci` result for the current tree. A failed run requires a failing `GATE` line in the reply and never becomes a green result. The hook also flags red guard findings and unnecessary permission questions. |
 
-Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
+Why a gate: a hook cannot load a skill, and advisory text alone leaves loading to the model. The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
 Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
 
@@ -106,6 +108,8 @@ max = 900
 [evals]               # aldente eval: the program under test and a judge from another model family
 cmd = "python3 scripts/answer.py"
 judge = "codex exec --sandbox read-only -"
+[security]            # osv-scanner reports licenses outside this SPDX allowlist
+licenses = ["MIT", "Apache-2.0", "BSD-3-Clause"]
 [qa]                  # web apps: the afk QA agent starts this and tests it like a person
 serve = "pnpm vite --port {port}"
 url = "http://127.0.0.1:{port}/"
