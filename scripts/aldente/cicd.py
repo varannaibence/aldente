@@ -229,6 +229,73 @@ def pack_source():
     return (m.group(1) if m else "<owner>/aldente"), (git("merge-base", "HEAD", "origin/HEAD") or git("rev-parse", "HEAD") or "<commit>")
 
 
+def uses_uv_project(root):
+    return not (root / "package.json").exists() and (root / "uv.lock").exists() and any((root / name).exists() for name in ("pyproject.toml", "requirements.txt"))
+
+
+PROJECT_PYTHON_STEP = r'''      - name: Read project Python
+        id: project-python
+        run: |
+          version=$(LC_ALL=C awk '
+            function is_range(spec, terms, count, i, term) {
+              # A bare exact pin needs an explicit operator to introduce a range.
+              if (spec ~ /^v?[0-9]+[.][0-9]+[.][0-9]+([-+][0-9A-Za-z.+-]+)?[[:space:]]/ &&
+                  spec !~ /[|][|]|[<>=~^]|[[:space:]]+-[[:space:]]+/) return 0
+              gsub(/[|][|]/, " ", spec)
+              count = split(spec, terms, /[[:space:]]+/)
+              for (i = 1; i <= count; i++) {
+                term = terms[i]
+                if (term == "" || term == "-") continue
+                sub(/^(<=|>=|[<>=~^])/, "", term)
+                if (term !~ /^(v?([0-9]+|[xX*])([.]([0-9]+|[xX*]))?([.]([0-9]+|[xX*]))?([-+][0-9A-Za-z.+-]+)?)?$/) return 0
+              }
+              return 1
+            }
+            NR == 1 { sub(/^\357\273\277/, "") }
+            {
+              sub(/^[[:space:]]+/, "")
+              if ($0 == "" || /^#/) next
+              sub(/[[:space:]]+#.*/, "")
+              if (NF > 1 && !is_range($0)) $0 = $1
+              sub(/\/.*/, "")
+              sub(/[[:space:]]+$/, "")
+              print
+              exit
+            }
+          ' .python-version)
+          if [ -z "$version" ]; then
+            printf '%s\n' '.python-version is empty; write a Python version or remove the file' >&2
+            exit 1
+          fi
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"'''
+
+
+def python_steps(root):
+    pin = root / ".python-version"
+    pinned = pin.exists()
+    lines = pin.read_text(encoding="utf-8-sig", errors="ignore").splitlines() if pinned else []
+    first = next((line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")), "")
+    if pinned and not first:
+        raise SystemExit("aldente cicd: .python-version is empty; write a Python version or remove the file")
+    if uses_uv_project(root):
+        return [
+            "      - uses: actions/setup-python@v6\n        id: aldente-python\n        with: { python-version: \"3.12\" }",
+            "      - uses: astral-sh/setup-uv@v6",
+            "      - run: uv sync --locked",
+        ]
+    pre = []
+    selector = 'python-version: "3.12"'
+    if first:
+        selected = first.partition("/")[0]
+        m = re.match(r"^(\d+)\.(\d+)", selected)
+        if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
+            raise SystemExit(f"aldente cicd: .python-version pins Python {selected}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
+        pre = [PROJECT_PYTHON_STEP]
+        selector = 'python-version: "${{ steps.project-python.outputs.version }}"'
+    install = "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
+    return pre + [f"      - uses: actions/setup-python@v6\n        with: {{ {selector}, cache: pip }}", f"      - run: {install}"]
+
+
 def setup_steps(root):
     root = Path(root)
     if (root / "package.json").exists():
@@ -238,9 +305,7 @@ def setup_steps(root):
         install = {"npm": "npm ci", "pnpm": "pnpm install --frozen-lockfile", "yarn": "yarn install --immutable"}[pm]
         return pre + [f"      - uses: actions/setup-node@v6\n        with: {{ {version}, cache: {pm} }}", f"      - run: {install}"]
     if (root / "pyproject.toml").exists() or (root / "requirements.txt").exists():
-        install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
-        pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else ['      - uses: actions/setup-python@v6\n        with: { python-version: "3.12", cache: pip }']
-        return pre + [f"      - run: {install}"]
+        return python_steps(root)
     if (root / "go.mod").exists():
         return ["      - uses: actions/setup-go@v6\n        with: { go-version-file: go.mod }"]
     if (root / "Cargo.toml").exists():
@@ -249,6 +314,7 @@ def setup_steps(root):
 
 
 def template(root):
+    root = Path(root)
     repo, commit = pack_source()
     head = """name: ci
 on:
@@ -269,11 +335,17 @@ jobs:
       - uses: actions/checkout@v6
         with: { persist-credentials: false, fetch-depth: 0 }
 """
+    if uses_uv_project(root):
+        run = '      - run: |\n          source .venv/bin/activate\n          "$REFEREE_PYTHON" .aldente/scripts/aldente ci --base "$BASE_SHA"'
+        env = "          REFEREE_PYTHON: ${{ steps.aldente-python.outputs.python-path }}\n"
+    else:
+        run = '      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"'
+        env = ""
     tail = f"""      - uses: actions/checkout@v6
         with: {{ repository: {repo}, ref: {commit}, path: .aldente, persist-credentials: false }}
-      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"
+{run}
         env:
-          BASE_SHA: ${{{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}}}
+{env}          BASE_SHA: ${{{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}}}
 """
     return head + "".join(s + "\n" for s in setup_steps(root)) + tail
 

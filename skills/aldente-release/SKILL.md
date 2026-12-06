@@ -17,6 +17,7 @@ description: Ship from green main with a changelog, staged rollout, migration an
 - RL6 Write the rollback before the deploy: the exact command, and proof that the previous version runs against the new schema.
 - RL7 Roll out in steps when the platform allows it (canary, a percentage, internal users first), and watch the error rate and the main latency metric between steps.
 - RL8 After the deploy, run a smoke check of the golden journeys against production with read-only actions, and post the result next to the release notes.
+- RL9 A distributed artifact carries an SBOM generated from the locked inputs, plus provenance or signing where the release platform supports it. Publish the digest with the artifact and deploy or install by that digest, never by a mutable tag.
 
 ## Operate in production
 
