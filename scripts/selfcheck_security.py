@@ -43,6 +43,7 @@ def check_security(fail):
         {"security": {"licenses": ["MIT"], "osv": "/usr/bin/osv-scanner scan source -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --offline -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses=Apache-2.0 -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -licenses=Apache-2.0 -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -r . | tee osv.log"}},
     ]
     old = os.environ["PATH"]
@@ -53,7 +54,7 @@ def check_security(fail):
         plain = osv_sections(r, {})
         licensed = osv_sections(r, {"security": {"licenses": ["MIT", "Apache-2.0"]}})
         image = osv_sections(r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan \\\n  image img.tar"}})
-        scoped = osv_sections(r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --config osv.toml -r package-lock.json"}})
+        scoped = osv_sections(r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --config osv.toml --x-exclude 'dist/**' -r package-lock.json # scan lockfile"}})
     finally:
         os.environ["PATH"] = old
     rejected = sum(rejects_osv_config(cfg) for cfg in bad_configs)
@@ -67,7 +68,7 @@ def check_security(fail):
         fail("E10", f"aldente security: default scan did not become one license-aware OSV scan: {licensed!r}")
     if image != [["scan", "image", "--licenses=MIT", "img.tar"]]:
         fail("E10", f"aldente security: multiline image scan did not keep its mode: {image!r}")
-    if scoped != [["scan", "source", "--licenses=MIT", "--config", "osv.toml", "-r", "package-lock.json"]]:
+    if scoped != [["scan", "source", "--licenses=MIT", "--config", "osv.toml", "--x-exclude", "dist/**", "-r", "package-lock.json"]]:
         fail("E10", f"aldente security: scoped scan did not keep its config and target: {scoped!r}")
     if rejected != len(bad_configs):
         fail("E10", f"aldente security: invalid license configs were not rejected ({rejected}/{len(bad_configs)})")

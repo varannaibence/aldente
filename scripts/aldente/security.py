@@ -43,30 +43,44 @@ def executable_token(cmd):
 def simple_args(cmd):
     lexer = shlex.shlex(cmd.replace("\\\n", ""), posix=True, punctuation_chars="()|;&<>")
     lexer.whitespace_split = True
-    lexer.commenters = ""
+    lexer.commenters = "#"
     try:
         args = list(lexer)
     except ValueError as e:
         raise SystemExit(f"aldente security: OSV override with licenses must be a simple argv command: {e}") from e
     if not args or args[0] != "osv-scanner" or any(set(arg) <= set("()|;&<>") for arg in args):
         raise SystemExit("aldente security: OSV override with licenses must be a simple osv-scanner argv command without shell operators")
-    if any(ch in arg for arg in args for ch in "$`*?[]"):
+    if any(ch in arg for arg in args for ch in "$`"):
         raise SystemExit("aldente security: OSV override with licenses cannot use shell expansion")
     return args
 
 
 def bool_flag(args, name):
-    flag = "--" + name
-    for arg in args:
-        if arg == flag:
-            return True
-        if arg.startswith(flag + "="):
-            return arg.split("=", 1)[1].lower() not in {"0", "f", "false", "no"}
+    for flag in ("--" + name, "-" + name):
+        for arg in args:
+            if arg == flag:
+                return True
+            if arg.startswith(flag + "="):
+                return arg.split("=", 1)[1].lower() not in {"0", "f", "false", "no"}
     return False
 
 
+def license_value(arg):
+    for prefix in ("--licenses", "-licenses"):
+        if arg == prefix:
+            return ""
+        if arg.startswith(prefix + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
 def license_values(args):
-    return [arg.split("=", 1)[1] if "=" in arg else "" for arg in args if arg == "--licenses" or arg.startswith("--licenses=")]
+    values = []
+    for arg in args:
+        value = license_value(arg)
+        if value is not None:
+            values.append(value)
+    return values
 
 
 def insertion_index(args):
@@ -84,7 +98,7 @@ def license_args(cmd, allowed):
     existing = license_values(args)
     if existing and any(value != allowed for value in existing):
         raise SystemExit("aldente security: [security].licenses conflicts with --licenses in the osv override")
-    args = [arg for arg in args if arg != "--licenses" and not arg.startswith("--licenses=")]
+    args = [arg for arg in args if license_value(arg) is None]
     place = insertion_index(args)
     return args[:place] + ["--licenses=" + allowed] + args[place:]
 
