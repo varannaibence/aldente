@@ -50,11 +50,16 @@ def check_security(fail):
     if rejected != len(bad_configs):
         fail("E10", f"aldente security: unsafe license configs were not rejected ({rejected}/{len(bad_configs)})")
     scan_commands = []
-    for override in ("osv-scanner scan -r .", "osv-scanner -r scan"):
+    overrides = (
+        ("osv-scanner scan -r .", ""),
+        ("osv-scanner -r scan", ""),
+        ("osv-scanner scan source -r . \\\n  --format=json", "--format=json"),
+    )
+    for override, tail in overrides:
         try:
-            scan_commands.append(security.command("osv", {"security": {"licenses": ["MIT"], "osv": override}}, None))
+            scan_commands.append((security.command("osv", {"security": {"licenses": ["MIT"], "osv": override}}, None), tail))
         except SystemExit:
-            scan_commands.append("")
-    if any("--licenses=MIT" not in cmd for cmd in scan_commands):
-        fail("E10", f"aldente security: licenses did not reach valid scan shorthands: {scan_commands!r}")
+            scan_commands.append(("", tail))
+    if any("--licenses=MIT" not in cmd or tail not in cmd for cmd, tail in scan_commands):
+        fail("E10", f"aldente security: licenses did not reach valid scan shorthands intact: {scan_commands!r}")
 
