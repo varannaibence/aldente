@@ -142,8 +142,21 @@ def render(pages, fail, warn, require):
     return out
 
 
+def check_ui_findings(fail, page, label, snaps):
+    audits = [({}, page.get("block", []))]
+    if "token_block" in page:
+        audits.append(({"ui": {"token_coverage": 0.8}}, page["token_block"]))
+    for cfg, expected in audits:
+        rc, lines = ui_audit.report(snaps, cfg, False)
+        findings = {(rule.removeprefix("ui/"), sev) for tag, rule, sev, *_ in map(str.split, lines) if tag == "GATE"}
+        if {rule for rule, _ in findings} != set(page["expect"]):
+            fail("E8", f"ui page {page['file']} ({label}): want {page['expect']}, got {sorted(findings)}")
+        blocked = {rule for rule, sev in findings if sev == "FAIL"}
+        if blocked != set(expected) or bool(rc) != bool(expected):
+            fail("E8", f"ui page {page['file']} ({label}, {cfg}): unexpected blockers {sorted(blocked)} (exit {rc})")
+
+
 def check_ui(fail, warn, require=False, regen=False):
-    """Each page's rule set must match evals/ui.toml, from the stored snapshot and from a fresh render."""
     pages = tomllib.loads((PACK / "evals" / "ui.toml").read_text()).get("page", [])
     fresh = render(pages, fail, warn, require or regen)
     fired, quiet = set(), 0
@@ -154,13 +167,11 @@ def check_ui(fail, warn, require=False, regen=False):
         stored = json.loads(stored_file.read_text())["snapshots"] if stored_file.exists() else None
         if stored is None:
             fail("L11", f"{stored_file.name} is missing; run selfcheck with --regen-ui")
-        want = sorted(set(page["expect"]))
         for label, snaps in (("stored", stored), ("rendered", fresh.get(page["file"]))):
-            got = sorted({rid for s in snaps or [] for rid, *_ in ui_audit.audit(s, ui_audit.LIMITS)})
-            if snaps is not None and got != want:
-                fail("E8", f"ui page {page['file']} ({label}): want {want}, got {got}")
-        fired |= set(want)
-        quiet += not want
+            if snaps is not None:
+                check_ui_findings(fail, page, label, snaps)
+        fired.update(page["expect"])
+        quiet += not page["expect"]
     for rid in sorted(set(ui_audit.RULES) - fired):
         fail("L11", f"ui rule {rid} has no page in evals/ui.toml where it fires")
     if quiet < 2:

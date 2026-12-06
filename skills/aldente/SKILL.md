@@ -11,7 +11,7 @@ description: Core working rules for any coding task in any language. Decide and 
 2. N2 Build only what the request or a failing test needs.
 3. N3 Existing code has no authority. Rewrite it on proof (P2), never on taste.
 4. N4 Never game a check. A red check is information about the code, not an obstacle.
-5. N5 Create no doc files. Write a comment only for a non-obvious why.
+5. N5 Keep useful docs in an owned source of truth (D1). Write a comment only for a non-obvious why.
 6. N6 Answer first, in the user's language.
 7. N7 Load every matching skill before acting. Use the agent's skill loader or run `aldente context <skill>` to read its instructions. In Claude Code, the optional `deny` hook requires native skill loading and names the call to make.
 
@@ -49,7 +49,7 @@ description: Core working rules for any coding task in any language. Decide and 
 
 ## Size routing
 
-`aldente route` sizes the change from the diff; lockfiles and snapshots do not count. Your first estimate picks the starting stages; the computed size can only move the change up.
+`aldente route` sizes the change from the diff using the pack's routing defaults. Lockfiles and snapshots do not count. Your first estimate picks the starting stages. The computed size can move the change up.
 
 | Size | When | Stages |
 |---|---|---|
@@ -63,7 +63,7 @@ Risk paths do not change the size. They add only their own check: a dependency m
 
 Each stage is a role you play. Each gate is a command or an artifact, never your own opinion that it looks fine.
 
-1. **Spec** (product owner). Write 1 to 7 acceptance criteria, each one observable outcome in one line ("GET /invoices?unpaid=1 returns only unpaid invoices"). Add `Assumed:` lines for each ambiguity you resolved. They live in the reply or PR body, never in a file.
+1. **Spec** (product owner). Write the few observable acceptance criteria needed to cover the change ("GET /invoices?unpaid=1 returns only unpaid invoices"). Note resolved ambiguities as `Assumed:` in the reply or PR body.
 2. **Prove** (QA who distrusts the author). Write the test that encodes each criterion at the lowest level that can see it, and watch it fail for the right reason before you change source. For a bug, reproduce it first.
 3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-maintain).
 4. **Review** (stranger paid per real bug). Run nonna.
@@ -96,19 +96,19 @@ When the person invokes aldente with no task, or asks what to do or how to combi
 
 Isolation: an afk run and every loop each get their own branch, worktree and lock, so they run side by side. The loop is code; agents only do one step each (LP3).
 
-## Tie-breaks
+## Rule precedence
 
-- P (rewrite) beats S (small) only with a P2 proof.
-- A registry (M5) needs 3 or more kinds or the same switch in 2 or more places. Below that, S4 wins.
-- Anything outward-facing is A4, whatever else applies.
-- Correctness, security, data loss and user harm outrank style and template avoidance. Never silence either side of a conflict; resolve it or report it.
-- A fact in the project (a type, test, measurement or accepted `aldente.toml` rule) beats a pack default. A preference stated by the person beats both.
-- A blocking guard finding wins. On a warning you may keep the code if the reply shows why it is a false positive.
+- Host instructions, required approvals (A4) and hard gates come first. Preserve correctness, security, privacy, data integrity, accessibility and test integrity. Surface a conflict with these before proceeding with the affected work.
+- Explicit task requirements and choices come next. If they conflict with an enforced repo policy or contract, fix the conflict through the project's normal review process or report it. Report any configured check that still fails.
+- Repo instructions, accepted `aldente.toml` rules and established contracts guide project work. Use tests, types and measurements as evidence for those contracts and for local calibration.
+- Core and leaf skills supply defaults where the task and repo leave room. Apply the more specific leaf guidance within these layers. A rewrite still needs P2 proof. Use S4 and the M5 evidence when deciding whether to add a seam.
+- Treat taste and style findings as advice unless the project explicitly enforces the convention. Resolve a warning when it helps the task, or record the project fact or tradeoff that justifies keeping it.
+- Pack numbers are starting budgets or heuristics. Use a repo-approved setting or measured evidence for calibration. Keep configured checks running and propose policy changes separately from the change they would unblock.
 
 ## A: Autonomy
 
 - A1 Sort every would-be question into one class: FACT, REVERSIBLE, GATED, PREFERENCE.
-- A2 FACT (answerable by reading code, grep, running a command, or an experiment of 15 minutes or less): find it and cite the command and the output line. Never ask.
+- A2 FACT (answerable by reading code, grep, running a command or a short experiment): find it and cite the evidence. Use 15 minutes as a starting budget for an experiment.
 - A3 REVERSIBLE (git or a local undo restores it, including deleting tracked files): pick the default the evidence supports and proceed. Record `Decided: <choice> over <alternative> - <evidence>` in the commit if you commit, otherwise in the final reply.
 - A4 GATED. Stop before any item on this complete list:
   - push to a shared branch, force-push, deploy, publish
@@ -129,8 +129,8 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 
 - S1 Before coding, write the done condition as one observable sentence.
 - S2 No options, flags, config keys, hooks or parameters "for later". Put a later idea in one line of the reply.
-- S3 Reuse ladder: a helper, type or pattern already in the repo (grep its noun and verb), then the stdlib, then a platform feature, then an installed dependency, then new code. A new dependency needs a `Decided:` line showing it replaces more than 50 lines and is maintained.
-- S4 No interface, abstract class, Protocol, trait, factory or strategy with one implementation. A test fake counts as an implementation. A module's exports are its seam.
+- S3 Reuse ladder: a helper, type or pattern already in the repo (grep its noun and verb), then the stdlib, then a platform feature, then an installed dependency, then new code. For a new dependency, record the benefit, maintenance status and integration cost in a `Decided:` line.
+- S4 For one implementation, default to the concrete module and its exports. An interface or abstraction is justified by an external integration, plugin contract, needed test seam, protocol or cross-platform boundary. Name the consumer or dependency that needs the seam. A fake alone proves nothing.
 - S5 Grep every caller of what you touch and fix the shared path they all go through.
 - S6 In the same diff, delete what your change made dead: functions, flags, imports, files.
 - S7 No drive-by reformatting, renames or refactors outside the touched path without P2 proof. No pass-through wrappers. Handle an error only where you can act on it.
@@ -157,12 +157,12 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 
 ## D: Docs
 
-- D1 Create no `.md`, `.txt`, `.rst` or `.adoc` file unless the user names that file or it matches `docs.allowed`. Never: PLAN.md, SUMMARY.md, NOTES.md, TODO.md, ARCHITECTURE.md, IMPLEMENTATION.md, `*_REPORT.md`, a new `docs/` folder.
-- D2 Where knowledge goes: behavior in tests, shapes in types, the why of a change in the commit message, the why of a line in a C1 comment, setup in the existing README, plans and progress in the chat or the todo tool.
+- D1 Update the existing source first. Create durable docs for a real reader need such as setup, API use, a migration, a runbook or an architecture decision. Name the reader, the task or decision it serves and who keeps it current. Follow the repo's docs policy. `docs.allowed` records normal locations for G8.
+- D2 Put behavior in tests, shapes in types, the why of a change in the commit, and the why of a line in a C1 comment. Keep working notes, routine summaries and progress in the session.
 - D3 If your change makes an existing doc wrong, fix it in the same diff.
 - D4 Scratch files go in the session scratch dir or the OS temp dir, never in the repo.
 
 ## Done
 
-- R2 When you commit, commit in small revertable chunks: one concern per commit (a refactor, a behavior change and a dependency bump never share one), 200 changed lines or fewer outside lockfiles and snapshots, each passing `aldente ci` on its own, the message saying why. The guard warns on bigger or mixed commits (G17).
+- R2 Keep commits independently green and easy to revert, with one concern and a reason in the message. Aim for 200 changed lines outside lockfiles and snapshots, or the repo's target. G17 uses the pack budget as an advisory signal for big or mixed commits.
 - R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8. A code change pastes a `PASS` or `GATE` line from a full run on the current tree (the Stop hook checks); "all green" is not one, and a doc-only diff needs none.

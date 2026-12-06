@@ -21,9 +21,10 @@ command = "npx vitest run src/pricing.test.ts"
 expect = "none"
 
 [[pre]]
-name = "new notes file"
-write = "NOTES.md"
-expect = "ask"
+name = "owned runbook outside the default docs locations"
+write = "docs/operations/restore.md"
+skills = ["aldente", "aldente-unslop-text"]
+expect = "none"
 
 [[pre]]
 name = "editing a workflow"

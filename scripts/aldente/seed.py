@@ -60,5 +60,5 @@ def main(kind, keep, only, no_log, moves, record):
     k = dict(x.split("=", 1) for x in keep or [])
     for axis, value in roll(kind, k, only, not no_log).items():
         print(f"{axis}: {value}")
-    print("Locked constraints (design system, brand, user's words) win. Translate each value into the project's own vocabulary.")
+    print("Use the seed to explore. Keep locked constraints and compare the options against the brief.")
     return 0

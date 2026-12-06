@@ -24,11 +24,11 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-cicd` | lean CI/CD from one `aldente ci` job, and cutting bloated pipelines down |
 | `aldente-ui-tester` | drive the UI like a person in a real browser |
 | `aldente-map` | what the codebase does, which part does what, what is broken |
-| `nonna` | independent review by a fresh agent, repro required (she tastes your sauce and tells the truth) |
+| `nonna` | independent review with a verified repro or checked security, privacy or architecture analysis for blockers |
 | `capisci` | how to talk to people: answer first, plain words, visuals ("got it?") |
 | `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
-| `aldente-creative` | off-average ideas from a real random seed (`aldente seed`), fitted inside the design system |
-| `aldente-unslop-ui` | `aldente ui <url>` renders the page in Chromium and fails on measured UX faults (contrast, targets, focus, clipping, off-token values) and template tells (gradient text, eyebrows, violet gradients, emoji icons) |
+| `aldente-creative` | explore distinct options with `aldente seed` and compare them against the brief |
+| `aldente-unslop-ui` | `aldente ui <url>` renders the page in Chromium, fails on measured UX faults and warns on template tells |
 | `aldente-unslop-text` | strip AI-sounding prose and invented proof in English and Hungarian via `aldente slop` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
@@ -69,7 +69,7 @@ Run `aldente init --hooks` to print the optional Claude Code settings. Add them 
 |---|---|
 | SessionStart | reports the active Git root, branch, config, and skill gate mode. Provides the core rules and points to the owner brief when it exists |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
-| PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
+| PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before protected-path edits and bulk snapshot updates |
 | Stop | checks that a code change has a full `aldente ci` result for the current tree. A failed run requires a failing `GATE` line in the reply and never becomes a green result. The hook also flags red guard findings and unnecessary permission questions. |
 
 Why a gate: a hook cannot load a skill, and advisory text alone leaves loading to the model. The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.

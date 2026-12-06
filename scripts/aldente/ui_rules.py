@@ -1,6 +1,6 @@
 """UI and UX rules over one rendered snapshot. Each rule measures one thing a person would notice on screen
 (contrast, target size, focus, clipped text, off-token values, template tells) and names the fix.
-U and T rules are correctness and fail; X (cognitive load) and most S (template tells) rules warn."""
+Measured usability failures stop a normal audit. Readability heuristics and template tells warn."""
 import colorsys
 import json
 import re
@@ -149,7 +149,7 @@ def cut(pg):
     return [(e, f"text clipped {'sideways' if e['cut'] == 'x' else 'at the bottom'}: '{e['text'][:40]}'") for e in pg.text if e.get("cut")]
 
 
-@rule("U-tiny", "fail", "raise the text to the type scale's smallest step (12 px or more)")
+@rule("U-tiny", "warn", "check readability at the supported sizes and use a suitable step from the type scale")
 def tiny(pg):
     return [(e, f"{e['fs']:g} px text '{e['text'][:30]}'") for e in pg.text if e["fs"] < pg.lim["min_font"] and len(e["text"]) > 1]
 
@@ -193,12 +193,12 @@ def choices(pg):
     return [(body[0], f"{len(body)} controls compete in the first screen outside the nav")] if len(body) > pg.lim["choices"] else []
 
 
-@rule("S-gradient-text", "fail", "solid text color from a token; let size and weight carry emphasis (Y3)")
+@rule("S-gradient-text", "warn", "solid text color from a token; let size and weight carry emphasis (Y3)")
 def gradient_text(pg):
     return [(e, "gradient clipped to text") for e in pg.els if e["clip"] == "text" and "gradient" in e["bgi"]]
 
 
-@rule("S-eyebrow", "fail", "delete the kicker, or keep one that states a fact the heading lacks (Y5)")
+@rule("S-eyebrow", "warn", "delete the kicker, or keep one that states a fact the heading lacks (Y5)")
 def eyebrow(pg):
     hits = []
     for e in pg.text:
@@ -209,7 +209,7 @@ def eyebrow(pg):
     return hits if len(hits) >= 2 else []
 
 
-@rule("S-emoji-icon", "fail", "use the project's icon set with aria-hidden, or no icon (Y7)")
+@rule("S-emoji-icon", "warn", "use the project's icon set with aria-hidden, or no icon (Y7)")
 def emoji_icon(pg):
     out = []
     for e in pg.text:
@@ -224,7 +224,7 @@ def violet(c):
     return 235 <= h <= 300 and s > 0.4 and v > 0.3
 
 
-@rule("S-ai-hue", "fail", "use the product's accent token, or a single-hue gradient of it; a violet brand needs a token named primary, brand or accent (Y4)")
+@rule("S-ai-hue", "warn", "use the product's accent token, or a single-hue gradient of it; a violet brand needs a token named primary, brand or accent (Y4)")
 def ai_hue(pg):
     brand = [t["rgba"] for t in pg.tokens if t["kind"] == "color" and t["rgba"] and ROLE_TOKEN.search(t["name"])]
     out = []

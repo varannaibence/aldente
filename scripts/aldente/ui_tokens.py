@@ -1,5 +1,4 @@
-"""T rules: rendered values against the design tokens the page declares on :root. Drift from a system the page
-mostly follows fails; a system that covers too little of the page only warns."""
+"""Compare rendered values to design tokens on :root. Token drift can fail when the repo sets token_coverage."""
 from ui_rules import FAMILY_WORDS, RULES, near, rule
 
 __all__ = ["RULES"]

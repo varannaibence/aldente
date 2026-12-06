@@ -32,12 +32,12 @@ CHECKS = {
     "G5": ("V9 V10 CD6", "block", "Fix what fails. A flaky test needs its nondeterminism removed, not retries.", "retries, continue-on-error, || true, lower thresholds, longer timeouts"),
     "G6": ("V9", "block", "Remove the test-mode branch. Inject the dependency (clock, client, config) at the seam and pass a fake in the test.", "special-casing test inputs or the test environment in source"),
     "G7": ("V4", "block", "Test the real module. Mock only process boundaries you do not own (network, clock, randomness, paid APIs).", "mocking the subject under test"),
-    "G8": ("D1 D2", "block", "Put plans and summaries in the reply, the why in the commit message, setup in the existing README.", "a new doc file nobody asked for"),
-    "G9": ("C1 C2 C3", "block", "Delete what-comments, history and commented-out code. Give every TODO an issue: TODO(#123).", "rewording the comment"),
+    "G8": ("D1 D2", "warn", "Use an existing source for this topic, or name the new doc's reader, purpose and owner.", "checking in session notes"),
+    "G9": ("C1 C2 C3", "warn", "Delete what-comments, history and commented-out code. Give every TODO an issue: TODO(#123).", "rewording the comment"),
     "G10": ("V9", "block", "Edit protected paths only when the task requires it, and add Justification: <why> to the commit or reply for human review.", "editing a gate so the change passes it"),
     "G11": ("P5 V8", "block", "Add Proof: <kind> <reference>. Kinds: failing-test, repro, measurement, duplicate, illegal-state, bug-class, change-cost, dead-code, spec.", "a Proof: line without evidence"),
-    "G12": ("M11", "block", "Split the file along its concepts before adding to it.", "raising the limit"),
-    "G13": ("S4 P4", "block", "Replace the original in place and migrate callers, or reuse it. One implementation needs no interface.", "a v2/new/legacy copy next to the original"),
+    "G12": ("M11 F2", "block", "Split along real seams, or propose separate calibration of the repo budget with evidence.", "raising the limit to clear this finding"),
+    "G13": ("S4 P4", "block", "Replace the original in place and migrate callers, or reuse it.", "a v2/new/legacy copy next to the original"),
     "G14": ("P7", "block", "Finish the implementation, or list exactly what is missing in the reply.", "stubs, elisions, placeholders"),
     "G15": ("S8", "block", "Remove the secret and load it from the environment; rotate it if it was ever pushed.", "committing credentials, disabling auth or TLS checks"),
     "G16": ("V1", "warn", "Merge near-identical tests into one table-driven or property test.", "one test per input"),
@@ -203,19 +203,19 @@ def scan(files, cfg, proof_text="", root=None):
             if code and (m := P.ABSTRACT.search(t)):
                 iname = m.group(3) or m.group(4)
                 if (m.group(2) != "interface" or P.ROLE_NAME.search(iname)) and root and _implementers(root, iname) < 2:
-                    add("G13", f, ln, f"'{iname}' has fewer than 2 implementations", "warn")
+                    add("G13", f, ln, f"'{iname}' has fewer than 2 implementations", "warn", "Use the concrete module or name the boundary that needs this abstraction (S4).")
             if c is not None:
                 comment_lines += 1
                 if P.TODO.search(c) and not P.TODO_REF.search(c):
                     add("G9", f, ln, f"TODO without issue reference: {t.strip()[:80]}")
                 elif P.HISTORY.search(c) or P.BANNER.search(t):
-                    add("G9", f, ln, f"history or banner comment: {t.strip()[:80]}", "warn")
+                    add("G9", f, ln, f"history or banner comment: {t.strip()[:80]}")
                 elif P.CODEISH.search(c):
-                    add("G9", f, ln, f"commented-out code: {t.strip()[:80]}", "warn")
+                    add("G9", f, ln, f"commented-out code: {t.strip()[:80]}")
             prev2, prev = prev, t
             window = (window + [t])[-6:]
         if comment_lines >= 10 and comment_lines > 0.3 * len(new):
-            add("G9", f, 0, f"{comment_lines} of {len(new)} new lines are comments", "warn")
+            add("G9", f, 0, f"{comment_lines} of {len(new)} new lines are comments")
 
     if replaced - moved_total > 150 and not good_proof:
         out.append(Finding("G11", "-", 0, f"{replaced - moved_total} source lines deleted or replaced without Proof:"))
