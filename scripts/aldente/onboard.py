@@ -90,13 +90,16 @@ def manifest_pins(root):
     out = []
     try:
         package = json.loads((root / "package.json").read_text()) if (root / "package.json").exists() else {}
-        if re.search(r"@\d+\.\d+\.\d+(?:\+|$)", str(package.get("packageManager") or "")):
-            out.append("package.json packageManager")
-        go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
-        if re.search(r"^toolchain\s+go\d+\.\d+\.\d+", go, re.M):
-            out.append("go.mod toolchain")
     except (OSError, json.JSONDecodeError):
-        pass
+        package = {}
+    if re.search(r"@\d+\.\d+\.\d+(?:\+|$)", str(package.get("packageManager") or "")):
+        out.append("package.json packageManager")
+    try:
+        go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
+    except OSError:
+        go = ""
+    if re.search(r"^toolchain\s+go\d+\.\d+\.\d+", go, re.M):
+        out.append("go.mod toolchain")
     return out
 
 
