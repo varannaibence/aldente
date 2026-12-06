@@ -83,8 +83,15 @@ def pinned_file(root, name):
     if name == "rust-toolchain.toml":
         m = re.search(r'^[ \t]*channel[ \t]*=[ \t]*["\']([^"\']+)', text, re.M)
         return bool(m and NUMERIC_VERSION.match(m.group(1)))
+    if name == ".python-version":
+        first = next((line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
+        return bool(NUMERIC_VERSION.fullmatch(first))
     first = text.splitlines()[0].strip() if text else ""
     return bool(NUMERIC_VERSION.match(first))
+
+
+_GO_DECIMAL = r"(?:0|[1-9][0-9]*)"
+GO_TOOLCHAIN = re.compile(rf"^[ \t]*toolchain[ \t]+go1\.{_GO_DECIMAL}(?:\.{_GO_DECIMAL}|[a-z]+(?:{_GO_DECIMAL})?)(?:-[^\s/\\]+)?[ \t]*(?://[^\r\n]*)?\r?$", re.M)
 
 
 def manifest_pins(root):
@@ -99,7 +106,7 @@ def manifest_pins(root):
         go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
     except OSError:
         go = ""
-    if re.search(r"^[ \t]*toolchain[ \t]+go1\.\d+(?:\.\d+|(?:beta|rc)\d+)(?:-[^\s/\\]+)?[ \t]*(?://[^\r\n]*)?\r?$", go, re.M):
+    if GO_TOOLCHAIN.search(go):
         out.append("go.mod toolchain")
     return out
 
