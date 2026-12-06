@@ -40,10 +40,46 @@ def executable_token(cmd):
     return ""
 
 
+def strip_comments(cmd):
+    out = []
+    quote = ""
+    escaped = False
+    word_start = True
+    i = 0
+    while i < len(cmd):
+        ch = cmd[i]
+        i += 1
+        if escaped:
+            out.append(ch)
+            escaped = False
+            continue
+        if ch == "\\" and quote != "'":
+            out.append(ch)
+            escaped = True
+            word_start = False
+            continue
+        if quote:
+            out.append(ch)
+            quote = "" if ch == quote else quote
+            continue
+        if ch in "'\"":
+            out.append(ch)
+            quote = ch
+            word_start = False
+            continue
+        if ch == "#" and word_start:
+            while i < len(cmd) and cmd[i] != "\n":
+                i += 1
+            continue
+        out.append(ch)
+        word_start = ch.isspace()
+    return "".join(out)
+
+
 def simple_args(cmd):
-    lexer = shlex.shlex(cmd.replace("\\\n", ""), posix=True, punctuation_chars="()|;&<>")
+    lexer = shlex.shlex(strip_comments(cmd).replace("\\\n", ""), posix=True, punctuation_chars="()|;&<>")
     lexer.whitespace_split = True
-    lexer.commenters = "#"
+    lexer.commenters = ""
     try:
         args = list(lexer)
     except ValueError as e:
