@@ -229,17 +229,31 @@ def pack_source():
     return (m.group(1) if m else "<owner>/aldente"), (git("merge-base", "HEAD", "origin/HEAD") or git("rev-parse", "HEAD") or "<commit>")
 
 
+def uses_uv_project(root):
+    return not (root / "package.json").exists() and (root / "uv.lock").exists() and any((root / name).exists() for name in ("pyproject.toml", "requirements.txt"))
+
+
 def python_steps(root):
-    install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
-    pin = (root / ".python-version")
-    if pin.exists():
-        first = pin.read_text(errors="ignore").splitlines()[0].strip()
-        m = re.match(r"^(\d+)\.(\d+)", first)
+    pin = root / ".python-version"
+    pinned = pin.exists()
+    lines = pin.read_text(errors="ignore").splitlines() if pinned else []
+    versions = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    if pinned and not versions:
+        raise SystemExit("aldente cicd: .python-version is empty; write a Python version or remove the file")
+    if uses_uv_project(root):
+        return [
+            "      - uses: actions/setup-python@v6\n        id: aldente-python\n        with: { python-version: \"3.12\" }",
+            "      - uses: astral-sh/setup-uv@v6",
+            "      - run: uv sync --locked",
+        ]
+    if pinned:
+        selected = versions[-1]
+        m = re.match(r"^(\d+)\.(\d+)", selected)
         if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
-            raise SystemExit(f"aldente cicd: .python-version pins Python {first}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
-    version = "python-version-file: .python-version" if pin.exists() else 'python-version: "3.12"'
-    pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else [f"      - uses: actions/setup-python@v6\n        with: {{ {version}, cache: pip }}"]
-    return pre + [f"      - run: {install}"]
+            raise SystemExit(f"aldente cicd: .python-version pins Python {selected}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
+    selector = "python-version-file: .python-version" if pinned else 'python-version: "3.12"'
+    install = "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
+    return [f"      - uses: actions/setup-python@v6\n        with: {{ {selector}, cache: pip }}", f"      - run: {install}"]
 
 
 def setup_steps(root):
@@ -260,6 +274,7 @@ def setup_steps(root):
 
 
 def template(root):
+    root = Path(root)
     repo, commit = pack_source()
     head = """name: ci
 on:
@@ -280,11 +295,17 @@ jobs:
       - uses: actions/checkout@v6
         with: { persist-credentials: false, fetch-depth: 0 }
 """
+    if uses_uv_project(root):
+        run = '      - run: |\n          source .venv/bin/activate\n          "$REFEREE_PYTHON" .aldente/scripts/aldente ci --base "$BASE_SHA"'
+        env = "          REFEREE_PYTHON: ${{ steps.aldente-python.outputs.python-path }}\n"
+    else:
+        run = '      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"'
+        env = ""
     tail = f"""      - uses: actions/checkout@v6
         with: {{ repository: {repo}, ref: {commit}, path: .aldente, persist-credentials: false }}
-      - run: python3 .aldente/scripts/aldente ci --base "$BASE_SHA"
+{run}
         env:
-          BASE_SHA: ${{{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}}}
+{env}          BASE_SHA: ${{{{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}}}
 """
     return head + "".join(s + "\n" for s in setup_steps(root)) + tail
 

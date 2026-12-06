@@ -78,9 +78,10 @@ def pinned_file(root, name):
         return True
     text = path.read_text(errors="ignore").strip()
     if name == ".tool-versions":
-        return any(len(line.split()) == 2 and NUMERIC_VERSION.match(line.split()[1]) for line in text.splitlines())
+        versions = (line.split("#", 1)[0].split() for line in text.splitlines())
+        return any(len(parts) == 2 and NUMERIC_VERSION.fullmatch(parts[1]) for parts in versions)
     if name == "rust-toolchain.toml":
-        m = re.search(r'^channel\s*=\s*["\']([^"\']+)', text, re.M)
+        m = re.search(r'^[ \t]*channel[ \t]*=[ \t]*["\']([^"\']+)', text, re.M)
         return bool(m and NUMERIC_VERSION.match(m.group(1)))
     first = text.splitlines()[0].strip() if text else ""
     return bool(NUMERIC_VERSION.match(first))
@@ -98,7 +99,7 @@ def manifest_pins(root):
         go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
     except OSError:
         go = ""
-    if re.search(r"^toolchain\s+go\d+\.\d+\.\d+", go, re.M):
+    if re.search(r"^[ \t]*toolchain[ \t]+go\d+\.\d+\.\d+[ \t]*(?://[^\r\n]*)?\r?$", go, re.M):
         out.append("go.mod toolchain")
     return out
 
