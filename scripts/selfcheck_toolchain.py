@@ -113,6 +113,10 @@ def check_pip_python_pin(fail):
         ("3.12\n  # available for tox\n3.13\n", "3.12"),
         ("\r\n  # renewed pin\r\n  3.13.1 # primary\r\n3.12\r\n", "3.13.1"),
         (">=3.11 <3.13\n", ">=3.11 <3.13"),
+        ("3.11 - 3.12\n", "3.11 - 3.12"),
+        ("3.11 || 3.12\n", "3.11 || 3.12"),
+        ("3.12.16 primary\n3.13\n", "3.12.16"),
+        ("3.12.16 - primary\n", "3.12.16"),
         ("\ufeff  # primary interpreter\n3.12\n", "3.12"),
     )
     for text, version in pins:

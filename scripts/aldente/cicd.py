@@ -242,6 +242,8 @@ PROJECT_PYTHON_STEP = r'''      - name: Read project Python
               sub(/^[[:space:]]+/, "")
               if ($0 == "" || /^#/) next
               sub(/[[:space:]]+#.*/, "")
+              if ($1 !~ /^[<>=~^]/ && $2 !~ /^[<>=~^]/ && $2 != "||" &&
+                  !($2 == "-" && $3 ~ /^[v0-9xX*]/)) $0 = $1
               sub(/\/.*/, "")
               sub(/[[:space:]]+$/, "")
               print
