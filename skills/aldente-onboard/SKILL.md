@@ -5,7 +5,7 @@ description: First run of the pack on an existing repo. aldente onboard reads th
 
 # aldente-onboard
 
-`aldente onboard` changes nothing. It prints the commands it would put in `aldente.toml`, every pair of modules where one already imports the other and never the reverse (as `[[rule]]` boundary tables), whether this is a web app, and the repo's quality hotspots.
+`aldente onboard` changes nothing. It prints the commands it would put in `aldente.toml`, whether runtime and package-manager versions are pinned, every pair of modules where one already imports the other and never the reverse (as `[[rule]]` boundary tables), whether this is a web app, and the repo's quality hotspots.
 
 It also prints a repo map of at most 100 lines. The first line is `aldente ci`, then those boundaries, the protected paths, and the pause list. The last line says skills stay global and the skill gate loads them. The person may commit that map as `AGENTS.md`. The command does not write the file and does not copy skills into the repo.
 
@@ -23,6 +23,7 @@ When `gh` is on PATH it warns if the default branch has no branch protection or 
 - OB8 Finish with a watched first unattended run: `aldente afk run --hours 0.5`, read the report with the person, then hand over.
 - OB9 Show the repo map in the reply and leave `AGENTS.md` unwritten. Skills stay installed globally. The skill gate loads them. Do not copy skills into the repo.
 - OB10 When `gh` is on PATH, warn if the default branch has no required status check, from classic branch protection or a ruleset. When it is not, print the skip note and continue.
+- OB11 A reproducible repo names its runtime and package-manager versions in one version-manager file and uses the same versions locally and in CI. If `aldente onboard` warns that none exists, propose the ecosystem's smallest pin file; never infer a version silently.
 
 ## Don't
 

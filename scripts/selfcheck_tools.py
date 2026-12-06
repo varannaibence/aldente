@@ -11,6 +11,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
+import cicd
 import config
 import debug_bisect
 import llm_evals
@@ -115,7 +116,12 @@ def check_onboard(fail):
              "svc/db/__init__.py": "", "svc/db/models.py": "x = 1\n"}
     r, _ = repo([("start", files)])
     _, out = captured(onboard.run, r, config.load(r))
-    want = ['pinned in aldente.toml', 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }', 'boundary = { from = ["svc/db/*"], to = ["svc/api/*"] }', "web app: yes", "/invoices"]
+    want = ['pinned in aldente.toml', 'WARN toolchain: no runtime or package-manager pin found', 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }', 'boundary = { from = ["svc/db/*"], to = ["svc/api/*"] }', "web app: yes", "/invoices"]
+    pinroot = Path(tempfile.mkdtemp())
+    pinroot.joinpath("package.json").write_text("{}")
+    pinroot.joinpath(".nvmrc").write_text("20\n")
+    if "pinned by .nvmrc" not in onboard.toolchain_note(pinroot):
+        fail("E10", "aldente onboard: a version-manager file was not reported as the toolchain pin")
     missing = [w for w in want if w not in out] + (["no api/core rule (they import each other)"] if "src/api" in out else [])
     proposed = rules.load(tomllib.loads("\n".join(l for l in out.splitlines() if l.startswith(("[[rule]]", "id =", "boundary =", "fix =")))))[0]
     tracked = set(files)
@@ -308,6 +314,15 @@ def check_repo_map(fail):
         fail("E10", f"aldente onboard map: {problems}; sample {out[:500]!r}")
 
 
+def check_cicd_toolchain(fail):
+    """Generated CI uses the repo's runtime pin instead of inventing a different Python version."""
+    r = Path(tempfile.mkdtemp())
+    (r / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+    (r / ".python-version").write_text("3.11\n")
+    if "python-version-file: .python-version" not in "\n".join(cicd.setup_steps(r)):
+        fail("E10", "aldente cicd template ignored the repo's .python-version")
+
+
 def check_metrics(fail):
     r, shas = repo([("base", {"a.py": "x = 1\n"}), ("small", {"a.py": "x = 2\n"})])
     g = lambda *a: subprocess.run(["git", "-c", "user.email=t@t", "-c", "user.name=t", *a], cwd=r, check=True, capture_output=True, text=True)
@@ -367,5 +382,5 @@ def check_owner(fail):
 
 def check_all(fail):
     from selfcheck_security import check_security
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics, check_owner):
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_cicd_toolchain, check_metrics, check_owner):
         check(fail)

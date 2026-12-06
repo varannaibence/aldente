@@ -229,6 +229,13 @@ def pack_source():
     return (m.group(1) if m else "<owner>/aldente"), (git("merge-base", "HEAD", "origin/HEAD") or git("rev-parse", "HEAD") or "<commit>")
 
 
+def python_steps(root):
+    install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
+    version = "python-version-file: .python-version" if (root / ".python-version").exists() else 'python-version: "3.12"'
+    pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else [f"      - uses: actions/setup-python@v6\n        with: {{ {version}, cache: pip }}"]
+    return pre + [f"      - run: {install}"]
+
+
 def setup_steps(root):
     root = Path(root)
     if (root / "package.json").exists():
@@ -238,9 +245,7 @@ def setup_steps(root):
         install = {"npm": "npm ci", "pnpm": "pnpm install --frozen-lockfile", "yarn": "yarn install --immutable"}[pm]
         return pre + [f"      - uses: actions/setup-node@v6\n        with: {{ {version}, cache: {pm} }}", f"      - run: {install}"]
     if (root / "pyproject.toml").exists() or (root / "requirements.txt").exists():
-        install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
-        pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else ['      - uses: actions/setup-python@v6\n        with: { python-version: "3.12", cache: pip }']
-        return pre + [f"      - run: {install}"]
+        return python_steps(root)
     if (root / "go.mod").exists():
         return ["      - uses: actions/setup-go@v6\n        with: { go-version-file: go.mod }"]
     if (root / "Cargo.toml").exists():

@@ -23,6 +23,8 @@ Add `security = "aldente security"` to `[commands]` to run it in `aldente ci`.
 - SC8 Sessions and tokens: short expiry, rotation on privilege change, revocation that works, rate limits and lockout on login, reset and verification endpoints.
 - SC9 A security fix starts with a failing exploit test (V5), and the threat model line it answers goes in the commit message.
 - SC10 Set `[security].licenses` to the project's SPDX allowlist. New dependencies pass `aldente security` before they land; a vulnerability with a fixed version is fixed, and a license outside the allowlist is removed, overridden in the scanner config with a reason, or escalated as A4 legal.
+- SC11 Dependency updates are a lifecycle, not a drive-by: exact versions plus the lockfile, one update concern per commit, security fixes ahead of feature work, routine updates at the cadence the project chooses, and no unreviewed major or install-script change.
+- SC12 A dependency has an owner and a retirement path. Remove it when it is unused, unmaintained, outside the license policy or cheaper to replace than to keep; the commit names the proof (empty usage grep, maintenance evidence, vulnerability or cost).
 
 ## Don't
 

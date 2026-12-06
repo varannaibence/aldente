@@ -65,6 +65,19 @@ def routes(root, files):
     return sorted(found)[:10]
 
 
+TOOLCHAIN_FILES = (".tool-versions", "mise.toml", ".nvmrc", ".python-version", ".ruby-version", "rust-toolchain.toml", "devbox.json", "flake.nix")
+ECOSYSTEM_FILES = ("package.json", "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle")
+
+
+def toolchain_note(root):
+    found = [name for name in TOOLCHAIN_FILES if (root / name).exists()]
+    if found:
+        return "toolchain: pinned by " + ", ".join(found) + "; use the same runtime locally and in CI"
+    if any((root / name).exists() for name in ECOSYSTEM_FILES):
+        return "WARN toolchain: no runtime or package-manager pin found; add one of " + ", ".join(TOOLCHAIN_FILES[:6]) + " and use it locally and in CI"
+    return "toolchain: no ecosystem manifest found"
+
+
 def commands(root, cfg):
     pinned = cfg.get("_found") and not cfg.get("_inferred") and cfg.get("commands")
     cmds = cfg["commands"] if pinned else infer_commands(root)
@@ -154,6 +167,7 @@ def run(root, cfg):
     root = Path(root)
     files = [p for p in gitdiff.git(root, "ls-files").splitlines() if p.endswith(CODE)]
     print(commands(root, cfg))
+    print(toolchain_note(root))
     print("boundaries the code already keeps (paste the ones you agree with into aldente.toml):")
     for a, b, n in boundaries(root, files):
         print(rule_text(a, b, n, files))
