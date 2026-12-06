@@ -238,6 +238,9 @@ PROJECT_PYTHON_STEP = r'''      - name: Read project Python
         run: |
           version=$(LC_ALL=C awk '
             function is_range(spec, terms, count, i, term) {
+              # A bare exact pin needs an explicit operator to introduce a range.
+              if (spec ~ /^v?[0-9]+[.][0-9]+[.][0-9]+([-+][0-9A-Za-z.+-]+)?[[:space:]]/ &&
+                  spec !~ /[|][|]|[<>=~^]|[[:space:]]+-[[:space:]]+/) return 0
               gsub(/[|][|]/, " ", spec)
               count = split(spec, terms, /[[:space:]]+/)
               for (i = 1; i <= count; i++) {
