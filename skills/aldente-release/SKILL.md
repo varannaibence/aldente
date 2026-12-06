@@ -1,6 +1,6 @@
 ---
 name: aldente-release
-description: Getting a green main branch to users safely. A changelog and version bump from the commits, expand and contract migrations, feature flags with a kill switch, a written rollback, and a smoke check after the deploy. Use when preparing a release, a version bump, a deploy, or a schema or config change that ships to users.
+description: Ship from green main with a changelog, staged rollout, migration and rollback checks. Watch production health, respond to incidents and turn postmortem findings into checked fixes. Use when preparing a release, version bump, deploy or shipping schema or config change, or when setting up production observability, tuning alerts or responding to an incident.
 ---
 
 # aldente-release
@@ -17,6 +17,18 @@ description: Getting a green main branch to users safely. A changelog and versio
 - RL6 Write the rollback before the deploy: the exact command, and proof that the previous version runs against the new schema.
 - RL7 Roll out in steps when the platform allows it (canary, a percentage, internal users first), and watch the error rate and the main latency metric between steps.
 - RL8 After the deploy, run a smoke check of the golden journeys against production with read-only actions, and post the result next to the release notes.
+
+## Operate in production
+
+Use the service's existing dashboards, runbook and incident record. For product impact after the rollout, see [Measure release outcomes](../aldente-product/SKILL.md#measure-release-outcomes).
+
+| When | Check |
+|---|---|
+| Set up observability | Set a target and window for a user journey, such as the share of checkout attempts that finish within 2 seconds. Chart failures, latency, traffic and saturation for its dependencies. Mark deploys and use request IDs across logs and traces so the on-call can find a failing request without exposing personal data. |
+| Create or tune an alert | Page on urgent user impact or rapid burn of the service's error budget. Give the page a threshold and window, an on-call owner, a dashboard and a first action in the runbook. Test that it fires, reaches the owner and clears. Group duplicates and route nonurgent symptoms to a ticket. |
+| Declare and mitigate | Record start time, severity and affected journeys. Name an incident lead, a responder and an update owner. Follow the runbook to limit impact, such as pausing rollout, disabling the flag or rolling back. The authorized operator owns production actions and incident communications (A4). |
+| Confirm recovery | Check the affected journey and its production signals against the service objective. Record the timeline, mitigation and any remaining user or data impact before closing the incident. |
+| Follow up | Record contributing conditions and gaps in detection or recovery in a blameless postmortem. Give each fix an owner and a due date. For repeatable failures, make a regression test or replay fail before the fix, or encode a policy violation as a `[[rule]]`. Link the passing check when closing the lesson with `aldente lesson` (P9). |
 
 ## Don't
 

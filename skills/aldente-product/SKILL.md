@@ -1,6 +1,6 @@
 ---
 name: aldente-product
-description: Model the real domain the way its top professional would, and let the system decide so the user does less. Use when building a feature that encodes real-world rules (money, time, health, logistics, law, games) or anything a person fills in or looks at, such as forms, screens, CLI prompts, settings and error messages.
+description: Model real domain rules and let the system decide so the user does less. Use when building a domain feature, form, screen, CLI prompt, setting or error message, or when defining release outcome metrics, evaluating user feedback or deciding whether to keep, iterate or stop an experiment.
 ---
 
 # aldente-product
@@ -19,6 +19,19 @@ description: Model the real domain the way its top professional would, and let t
 - U4 Show errors at the field, in the user's words, with the fix, and keep what they typed. Autosave drafts. Offer undo instead of a confirm dialog for reversible actions.
 - U5 Every view has designed empty, loading (over 300 ms) and error states with a way forward. Keep labels, keyboard operation, focus order and contrast.
 - U6 Report required inputs and user decisions on the main flow, before and after your change, as a table.
+
+## Measure release outcomes
+
+Record the decision in the existing release issue or experiment brief. Use [Operate in production](../aldente-release/SKILL.md#operate-in-production) for rollout health.
+
+| When | Record |
+|---|---|
+| Before building | Name the user problem and the change you expect. Pick one outcome with a denominator, cohort, baseline, target and review date. For an experiment, set the comparison, minimum evidence and guardrail thresholds before exposing users. |
+| Before rollout | Verify that events reflect the user journey and retries do not inflate counts. Collect only what the decision needs. Name who will review results and who can disable the experiment if a guardrail breaks. |
+| At the review | Compare the outcome for the exposed cohort with the planned baseline or control. Check for missing events, changes in traffic mix and too little data. Compare support reports and interviews from users who completed or abandoned the flow with the measured drop-off. Note who is missing from the feedback. |
+| Keep or expand | The outcome met its target, the comparison supports the decision and the guardrails held. Record the evidence and next rollout step. |
+| Iterate | The evidence is inconclusive or points to a fixable problem. Record what you learned, the next hypothesis and what would change the decision. |
+| Stop | A guardrail was breached or the planned comparison ruled out a worthwhile gain. Disable the experiment through the release runbook and record the reason. |
 
 ## Don't
 
