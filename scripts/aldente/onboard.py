@@ -67,10 +67,41 @@ def routes(root, files):
 
 TOOLCHAIN_FILES = (".tool-versions", "mise.toml", ".nvmrc", ".python-version", ".ruby-version", "rust-toolchain.toml", "devbox.json", "flake.nix")
 ECOSYSTEM_FILES = ("package.json", "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle")
+NUMERIC_VERSION = re.compile(r"^v?\d+(?:\.\d+){0,2}(?:[+-][\w.]+)?$")
+
+
+def pinned_file(root, name):
+    path = root / name
+    if not path.exists():
+        return False
+    if name in ("mise.toml", "devbox.json", "flake.nix"):
+        return True
+    text = path.read_text(errors="ignore").strip()
+    if name == ".tool-versions":
+        return any(len(line.split()) == 2 and NUMERIC_VERSION.match(line.split()[1]) for line in text.splitlines())
+    if name == "rust-toolchain.toml":
+        m = re.search(r'^channel\s*=\s*["\']([^"\']+)', text, re.M)
+        return bool(m and NUMERIC_VERSION.match(m.group(1)))
+    first = text.splitlines()[0].strip() if text else ""
+    return bool(NUMERIC_VERSION.match(first))
+
+
+def manifest_pins(root):
+    out = []
+    try:
+        package = json.loads((root / "package.json").read_text()) if (root / "package.json").exists() else {}
+        if re.search(r"@\d+\.\d+\.\d+(?:\+|$)", str(package.get("packageManager") or "")):
+            out.append("package.json packageManager")
+        go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
+        if re.search(r"^toolchain\s+go\d+\.\d+\.\d+", go, re.M):
+            out.append("go.mod toolchain")
+    except (OSError, json.JSONDecodeError):
+        pass
+    return out
 
 
 def toolchain_note(root):
-    found = [name for name in TOOLCHAIN_FILES if (root / name).exists()]
+    found = [name for name in TOOLCHAIN_FILES if pinned_file(root, name)] + manifest_pins(root)
     if found:
         return "toolchain: pinned by " + ", ".join(found) + "; use the same runtime locally and in CI"
     if any((root / name).exists() for name in ECOSYSTEM_FILES):
