@@ -231,7 +231,13 @@ def pack_source():
 
 def python_steps(root):
     install = "uv sync --locked" if (root / "uv.lock").exists() else "pip install -r requirements.txt" if (root / "requirements.txt").exists() else "pip install -e ."
-    version = "python-version-file: .python-version" if (root / ".python-version").exists() else 'python-version: "3.12"'
+    pin = (root / ".python-version")
+    if pin.exists():
+        first = pin.read_text(errors="ignore").splitlines()[0].strip()
+        m = re.match(r"^(\d+)\.(\d+)", first)
+        if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
+            raise SystemExit(f"aldente cicd: .python-version pins Python {first}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
+    version = "python-version-file: .python-version" if pin.exists() else 'python-version: "3.12"'
     pre = ["      - uses: astral-sh/setup-uv@v6"] if install.startswith("uv") else [f"      - uses: actions/setup-python@v6\n        with: {{ {version}, cache: pip }}"]
     return pre + [f"      - run: {install}"]
 
