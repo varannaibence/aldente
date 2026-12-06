@@ -237,13 +237,23 @@ PROJECT_PYTHON_STEP = r'''      - name: Read project Python
         id: project-python
         run: |
           version=$(LC_ALL=C awk '
+            function is_range(spec, terms, count, i, term) {
+              gsub(/[|][|]/, " ", spec)
+              count = split(spec, terms, /[[:space:]]+/)
+              for (i = 1; i <= count; i++) {
+                term = terms[i]
+                if (term == "" || term == "-") continue
+                sub(/^(<=|>=|[<>=~^])/, "", term)
+                if (term !~ /^(v?([0-9]+|[xX*])([.]([0-9]+|[xX*]))?([.]([0-9]+|[xX*]))?([-+][0-9A-Za-z.+-]+)?)?$/) return 0
+              }
+              return 1
+            }
             NR == 1 { sub(/^\357\273\277/, "") }
             {
               sub(/^[[:space:]]+/, "")
               if ($0 == "" || /^#/) next
               sub(/[[:space:]]+#.*/, "")
-              if ($1 !~ /^[<>=~^]/ && $2 !~ /^[<>=~^]/ && $2 != "||" &&
-                  !($2 == "-" && $3 ~ /^[v0-9xX*]/)) $0 = $1
+              if (NF > 1 && !is_range($0)) $0 = $1
               sub(/\/.*/, "")
               sub(/[[:space:]]+$/, "")
               print
