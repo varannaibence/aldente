@@ -18,7 +18,7 @@ description: Core working rules for any coding task in any language. Decide and 
 ## Startup
 
 - Read `aldente.toml` if it exists. If not, infer lint, typecheck and test commands from the manifests and continue. Create `aldente.toml` only when the user asks (`aldente init`).
-- Run live checks and independent review in the stages below.
+- Follow N7 before the first action. Run live checks and independent review in the stages below.
 
 | Signal | Read |
 |---|---|
