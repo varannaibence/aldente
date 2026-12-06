@@ -8,6 +8,24 @@ import security
 from selfcheck_tools import captured, repo
 
 
+def rejects_osv_config(cfg):
+    try:
+        security.command("osv", cfg, None)
+    except SystemExit:
+        return True
+    return False
+
+
+def osv_result(root, cfg):
+    path = root / "osv-args"
+    path.unlink(missing_ok=True)
+    captured(security.run, root, cfg, None)
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return ""
+
+
 def check_security(fail):
     r, _ = repo([("start", {"a.txt": "1"})])
     stubs = Path(tempfile.mkdtemp())
@@ -15,6 +33,26 @@ def check_security(fail):
     (stubs / "osv-scanner").write_text("#!/bin/sh\nprintf '%s\\n' \"$@\" > osv-args\nexit 0\n")
     for f in stubs.iterdir():
         f.chmod(0o755)
+    bad_configs = [
+        {"security": {"licenses": ["true"]}},
+        {"security": {"licenses": []}},
+        {"security": {"licenses": False}},
+        {"security": {"licenses": ["MIT"], "osv": "/usr/bin/osv-scanner scan source -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "env osv-scanner scan source -r ."}},
+    ]
+    unsafe_configs = [
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --offline -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses=Apache-2.0 -r ."}},
+    ]
+    scan_cases = (
+        ("osv-scanner scan -r .", ["scan", "--licenses=MIT", "-r", "."]),
+        ("osv-scanner -r scan", ["--licenses=MIT", "-r", "scan"]),
+        ("osv-scanner scan source -r . \\\n  --format=json", ["scan", "source", "--licenses=MIT", "-r", ".", "--format=json"]),
+        ("osv-scanner scan \\\n  image img.tar", ["scan", "image", "--licenses=MIT", "img.tar"]),
+        ("OSV_LOG=debug osv-scanner scan image img.tar", ["scan", "image", "--licenses=MIT", "img.tar"]),
+        ("osv-scanner --licenses=MIT scan image img.tar", ["scan", "image", "--licenses=MIT", "img.tar"]),
+    )
     old = os.environ["PATH"]
     os.environ["PATH"] = f"{stubs}:/usr/bin:/bin"
     try:
@@ -22,24 +60,12 @@ def check_security(fail):
         rc2, out2 = captured(security.run, r, {}, None, True)
         captured(security.run, r, {"security": {"licenses": ["MIT", "Apache-2.0"]}}, None)
         osv_args = (r / "osv-args").read_text()
-        captured(security.run, r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner -r ."}}, None)
-        shorthand_args = (r / "osv-args").read_text()
+        shorthand_args = osv_result(r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner -r ."}})
+        unsafe = sum(not osv_result(r, cfg) for cfg in unsafe_configs)
+        scans = [(osv_result(r, {"security": {"licenses": ["MIT"], "osv": override}}).splitlines(), want) for override, want in scan_cases]
     finally:
         os.environ["PATH"] = old
-    bad_configs = [
-        {"security": {"licenses": ["true"]}},
-        {"security": {"licenses": []}},
-        {"security": {"licenses": False}},
-        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --offline -r ."}},
-        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses -r ."}},
-        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses=Apache-2.0 -r ."}},
-    ]
-    rejected = 0
-    for cfg in bad_configs:
-        try:
-            security.command("osv", cfg, None)
-        except SystemExit:
-            rejected += 1
+    rejected = sum(rejects_osv_config(cfg) for cfg in bad_configs)
     want = ["GATE security/gitleaks FAIL", "PASS security/osv", "SKIP security/semgrep"]
     if rc != 1 or [w for w in want if w not in out] or "GATE security/semgrep FAIL" not in out2:
         fail("E10", f"aldente security: want {want} and semgrep FAIL with --require; got {out!r} {out2!r}")
@@ -48,18 +74,8 @@ def check_security(fail):
     if "--licenses=MIT" not in shorthand_args:
         fail("E10", f"aldente security: licenses did not reach a shorthand osv override: {shorthand_args!r}")
     if rejected != len(bad_configs):
-        fail("E10", f"aldente security: unsafe license configs were not rejected ({rejected}/{len(bad_configs)})")
-    scan_commands = []
-    overrides = (
-        ("osv-scanner scan -r .", ""),
-        ("osv-scanner -r scan", ""),
-        ("osv-scanner scan source -r . \\\n  --format=json", "--format=json"),
-    )
-    for override, tail in overrides:
-        try:
-            scan_commands.append((security.command("osv", {"security": {"licenses": ["MIT"], "osv": override}}, None), tail))
-        except SystemExit:
-            scan_commands.append(("", tail))
-    if any("--licenses=MIT" not in cmd or tail not in cmd for cmd, tail in scan_commands):
-        fail("E10", f"aldente security: licenses did not reach valid scan shorthands intact: {scan_commands!r}")
-
+        fail("E10", f"aldente security: invalid license configs were not rejected ({rejected}/{len(bad_configs)})")
+    if unsafe != len(unsafe_configs):
+        fail("E10", f"aldente security: unsafe license scans were not stopped ({unsafe}/{len(unsafe_configs)})")
+    if any(got != expected for got, expected in scans):
+        fail("E10", f"aldente security: licenses did not reach scan modes in the right place: {scans!r}")
