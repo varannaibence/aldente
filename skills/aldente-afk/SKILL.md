@@ -23,7 +23,7 @@ The loop trusts no agent, and checks everything with its own code:
 - With a web app (`[qa] url`, plus `serve` with a `{port}` placeholder), a QA agent writes the definition of done before the builder starts, then tests the committed change in the running app with playwright-cli against those checks and the hidden scenarios.
 - QA fails closed: no verdict, an unmet check, a score under `[qa] min_score` (7), a blocking bug, or a scenario that worked on the base and no longer does means no keep. A verdict counts only with a real PNG screenshot the agent took.
 - On a web app the scouts also get a seeded random-use pass over the running base app (`aldente ui --monkey`); each failure becomes a bug candidate with its replay seed.
-- Agents never see the hidden scenarios: they live outside the repo, the loop seals the folder for the run, macOS sandboxes every agent away from it and from the person's checkout, and the hook denies reading it.
+- Builders, scouts and reviewers never receive the hidden scenarios: they live outside the repo, the loop seals the folder for the run, macOS sandboxes agents away from it when available, and the hook denies reading it. The QA agent does receive their text to execute them, so choose a QA command and provider allowed to see them; reports expose ids and counts only.
 
 ## Rules
 

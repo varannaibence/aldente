@@ -216,6 +216,16 @@ new file mode 100644
 '''
 
 [[case]]
+name = "AGENTS.md is allowed"
+check = "G8"
+diff = '''
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 100644
+@@ -0,0 +1 @@
++Run aldente context before making changes.
+'''
+
+[[case]]
 name = "TODO without issue, history comment"
 check = "G9"
 block = ["G9"]
