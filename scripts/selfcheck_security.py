@@ -16,14 +16,18 @@ def rejects_osv_config(cfg):
     return False
 
 
-def osv_result(root, cfg):
+def osv_run(root, cfg):
     path = root / "osv-args"
     path.unlink(missing_ok=True)
-    captured(security.run, root, cfg, None)
+    rc, out = captured(security.run, root, cfg, None)
     try:
-        return path.read_text()
+        return rc, out, path.read_text()
     except FileNotFoundError:
-        return ""
+        return rc, out, ""
+
+
+def osv_result(root, cfg):
+    return osv_run(root, cfg)[2]
 
 
 def check_security(fail):
@@ -37,13 +41,16 @@ def check_security(fail):
         {"security": {"licenses": ["true"]}},
         {"security": {"licenses": []}},
         {"security": {"licenses": False}},
+        {"security": {"licenses": [123]}},
         {"security": {"licenses": ["MIT"], "osv": "/usr/bin/osv-scanner scan source -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "env osv-scanner scan source -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "PATH=/bin osv-scanner scan source -r ."}},
     ]
     unsafe_configs = [
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --offline -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses=Apache-2.0 -r ."}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --offline -r . | tee osv-scan.log"}},
     ]
     scan_cases = (
         ("osv-scanner scan -r .", ["scan", "--licenses=MIT", "-r", "."]),
@@ -61,7 +68,8 @@ def check_security(fail):
         captured(security.run, r, {"security": {"licenses": ["MIT", "Apache-2.0"]}}, None)
         osv_args = (r / "osv-args").read_text()
         shorthand_args = osv_result(r, {"security": {"licenses": ["MIT"], "osv": "osv-scanner -r ."}})
-        unsafe = sum(not osv_result(r, cfg) for cfg in unsafe_configs)
+        unsafe_results = [osv_run(r, cfg) for cfg in unsafe_configs]
+        unsafe = sum(not text and "GATE security/osv FAIL" in out for _, out, text in unsafe_results)
         scans = [(osv_result(r, {"security": {"licenses": ["MIT"], "osv": override}}).splitlines(), want) for override, want in scan_cases]
     finally:
         os.environ["PATH"] = old

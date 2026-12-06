@@ -21,7 +21,9 @@ def licenses(value):
     if value is None:
         return ""
     if isinstance(value, list):
-        text = ",".join(str(x) for x in value)
+        if any(not isinstance(x, str) for x in value):
+            raise SystemExit("aldente security: [security].licenses must be a list or comma-separated string of SPDX license ids")
+        text = ",".join(value)
     elif isinstance(value, str):
         text = value
     else:
@@ -40,6 +42,15 @@ def executable_token(cmd):
     return ""
 
 
+def path_assignment(cmd):
+    for token in shlex.split(cmd):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", token):
+            return False
+        if token.startswith("PATH="):
+            return True
+    return False
+
+
 def command(name, cfg, base):
     conf = cfg.get("security") or {}
     template = conf.get(name, TOOLS[name][0])
@@ -48,8 +59,8 @@ def command(name, cfg, base):
     sha = gitdiff.resolve_base(cfg.get("_root", "."), base) if base else None
     cmd = template.format(range=f"{sha}..HEAD" if sha else "HEAD", baseline=f"--baseline-commit {sha}" if sha else "")
     allowed = licenses(conf.get("licenses")) if name == "osv" else ""
-    if allowed and executable_token(cmd) != "osv-scanner":
-        raise SystemExit("aldente security: license enforcement needs osv-scanner invoked directly through PATH")
+    if allowed and (executable_token(cmd) != "osv-scanner" or path_assignment(cmd)):
+        raise SystemExit("aldente security: license enforcement needs osv-scanner invoked directly through the inherited PATH")
     return cmd
 
 
@@ -65,32 +76,36 @@ def osv_env(executable, allowed):
     return directory, env
 
 
+def execute(name, cmd, install, cfg, require):
+    if cmd is None:
+        print(f"SKIP security/{name} (turned off in [security])")
+        return 0
+    argv0 = executable_token(cmd)
+    executable = shutil.which(argv0)
+    if not executable:
+        print(f"{'GATE security/' + name + ' FAIL | WHAT' if require else 'SKIP security/' + name + ' |'} `{argv0}` is not installed | FIX {install}")
+        return bool(require)
+    directory = None
+    env = None
+    allowed = licenses((cfg.get("security") or {}).get("licenses")) if name == "osv" else ""
+    if allowed:
+        directory, env = osv_env(executable, allowed)
+    shell_cmd = "set -o pipefail 2>/dev/null || { echo 'aldente security: shell lacks pipefail' >&2; exit 125; }; " + cmd
+    r = subprocess.run(shell_cmd, shell=True, cwd=cfg["_root"], capture_output=True, text=True, timeout=1800, env=env)
+    if directory:
+        directory.cleanup()
+    license_error = bool(allowed) and "ALDENTE_OSV_LICENSE_ERROR" in r.stdout + r.stderr
+    if not r.returncode and not license_error:
+        print(f"PASS security/{name}")
+        return 0
+    tail = " ".join((r.stdout + r.stderr).strip().splitlines()[-6:])[:600]
+    print(f"GATE security/{name} FAIL | WHAT `{cmd}` exited {r.returncode or 2} | FIX fix each finding at its root (SC1-SC10); never add an ignore without a human | EVIDENCE {tail}")
+    return 1
+
+
 def run(root, cfg, base, require=False):
     cfg = dict(cfg, _root=root)
     failed = 0
     for name, (_, install) in TOOLS.items():
-        cmd = command(name, cfg, base)
-        if cmd is None:
-            print(f"SKIP security/{name} (turned off in [security])")
-            continue
-        argv0 = executable_token(cmd)
-        executable = shutil.which(argv0)
-        if not executable:
-            failed += require
-            print(f"{'GATE security/' + name + ' FAIL | WHAT' if require else 'SKIP security/' + name + ' |'} `{argv0}` is not installed | FIX {install}")
-            continue
-        directory = None
-        env = None
-        allowed = licenses((cfg.get("security") or {}).get("licenses")) if name == "osv" else ""
-        if allowed:
-            directory, env = osv_env(executable, allowed)
-        r = subprocess.run(cmd, shell=True, cwd=root, capture_output=True, text=True, timeout=1800, env=env)
-        if directory:
-            directory.cleanup()
-        if r.returncode:
-            failed += 1
-            tail = " ".join((r.stdout + r.stderr).strip().splitlines()[-6:])[:600]
-            print(f"GATE security/{name} FAIL | WHAT `{cmd}` exited {r.returncode} | FIX fix each finding at its root (SC1-SC10); never add an ignore without a human | EVIDENCE {tail}")
-        else:
-            print(f"PASS security/{name}")
+        failed += execute(name, command(name, cfg, base), install, cfg, require)
     return 1 if failed else 0

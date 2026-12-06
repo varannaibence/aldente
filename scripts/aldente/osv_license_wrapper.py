@@ -5,7 +5,7 @@ import sys
 
 
 def fail(message):
-    print("aldente security: " + message, file=sys.stderr)
+    print("ALDENTE_OSV_LICENSE_ERROR aldente security: " + message, file=sys.stderr)
     sys.exit(2)
 
 
