@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gradient contrast fixtures</title>
+<style>
+body { margin: 24px; background: #fff; color: #14251e; font: 20px/1.5 Georgia, serif; }
+h1, h2 { font-size: 28px; text-align: left; }
+.gradient { background: linear-gradient(90deg, #eee, #ddd); background-clip: text; color: transparent; }
+.readable { background-image: linear-gradient(90deg, #14251e, #254c36); }
+.fill { color: #14251e; -webkit-text-fill-color: transparent; }
+.backed { background-color: #14251e; background-image: linear-gradient(90deg, transparent, #254c36); }
+</style></head><body>
+<h1 id="pale" class="gradient">Pale gradient</h1>
+<h2 id="readable" class="gradient readable">Readable gradient</h2>
+<h2 id="fill" class="gradient fill">Transparent text fill</h2>
+<h2 id="nested" class="gradient"><span>Inherited gradient</span></h2>
+<h2 id="backed" class="gradient backed">Clipped background color</h2>
+</body></html>

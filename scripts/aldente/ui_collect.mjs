@@ -125,7 +125,7 @@ function paintsBehind(el) {
 function styleOf(s) {
   const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(px);
   return {
-    c: color(s.color), bg: color(s.backgroundColor), bgi: s.backgroundImage === "none" ? "" : s.backgroundImage.slice(0, 300),
+    c: color(s.color), fill: color(s.webkitTextFillColor || s.color), bg: color(s.backgroundColor), bgi: s.backgroundImage === "none" ? "" : s.backgroundImage.slice(0, 300),
     stops: colors(s.backgroundImage), clip: s.backgroundClip || s.webkitBackgroundClip || "",
     ff: s.fontFamily.split(",")[0].replace(/["']/g, "").trim().toLowerCase(), fs: px(s.fontSize), fw: px(s.fontWeight),
     ls: s.letterSpacing === "normal" ? 0 : px(s.letterSpacing), tt: s.textTransform, ta: s.textAlign, rad: Math.max(...radii),
@@ -186,11 +186,32 @@ function fillsBehind(e, out) {
   const fills = [];
   for (let n = e.i; n >= 0; n = out[n].p) {
     const a = out[n];
-    if (a.bgi || a.pbg) return null;
+    if (a.pbg) return null;
+    if (a.clip === "text") continue;
+    if (a.bgi) return null;
     if (a.bg && a.bg[3] > 0) fills.push(a.bg);
     if (a.bg && a.bg[3] >= 0.99) break;
   }
   return fills;
+}
+
+function compositeColor(fg, bg) {
+  const front = fg[3], back = bg[3] * (1 - front);
+  const alpha = front + back;
+  if (!alpha) return [0, 0, 0, 0];
+  return [...fg.slice(0, 3).map((v, k) => Math.round((v * front + bg[k] * back) / alpha)), alpha];
+}
+
+function textInk(e, out) {
+  const fill = e.fill || e.c;
+  if (fill && fill[3] === 1) return [fill];
+  for (let n = e.i; n >= 0; n = out[n].p) {
+    const a = out[n];
+    if (a.clip === "text" && a.bgi.includes("gradient")) {
+      return a.stops.map((c) => compositeColor(fill, compositeColor(c, a.bg)));
+    }
+  }
+  return [fill];
 }
 
 // The color behind e's text, or null when an image, gradient, pseudo-element or unrelated layer sits behind it.
@@ -205,7 +226,10 @@ function backgroundOf(e, out, layers, page) {
 function backgrounds(out) {
   const layers = out.filter((e) => e.media || e.bgi || (["absolute", "fixed", "sticky"].includes(e.pos) && e.bg && e.bg[3] > 0.5));
   const page = [color(getComputedStyle(document.documentElement).backgroundColor), color(getComputedStyle(document.body).backgroundColor)];
-  for (const e of out) if (e.text) e.ebg = backgroundOf(e, out, layers, page);
+  for (const e of out) if (e.text) {
+    e.ink = textInk(e, out);
+    e.ebg = backgroundOf(e, out, layers, page);
+  }
 }
 
 function rootProps(rules, names) {
@@ -280,7 +304,7 @@ function collect() {
 }
 
 const IN_PAGE = [paint, color, colors, px, look, focusLook, ariaName, contentName, inputName, accessibleName, cssPath, directText, textShown, paintsBehind,
-  styleOf, controlOf, textOf, record, skipped, parentIndex, isAncestor, overlaps, fillsBehind, backgroundOf, backgrounds, rootProps, tokenNames, token, designTokens, focused, collect];
+  styleOf, controlOf, textOf, record, skipped, parentIndex, isAncestor, overlaps, fillsBehind, compositeColor, textInk, backgroundOf, backgrounds, rootProps, tokenNames, token, designTokens, focused, collect];
 const CONSTANTS = { INTER, NAMED, CLICKABLE, HIDDEN };
 const SCRIPT = `(() => {
 ${Object.entries(CONSTANTS).map(([k, v]) => `const ${k} = ${JSON.stringify(v)};`).join("\n")}
