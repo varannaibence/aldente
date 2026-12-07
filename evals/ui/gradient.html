@@ -7,10 +7,22 @@ h1, h2 { font-size: 28px; text-align: left; }
 .readable { background-image: linear-gradient(90deg, #14251e, #254c36); }
 .fill { color: #14251e; -webkit-text-fill-color: transparent; }
 .backed { background-color: #14251e; background-image: linear-gradient(90deg, transparent, #254c36); }
+.offset { background-image: linear-gradient(90deg, #14251e 50%, #eee 85%); }
+.solid { background: #14251e; background-clip: text; color: transparent; }
+.obscured span { background: #fff; }
+.interpolation { background-image: linear-gradient(90deg, #000, #fff); }
+.mid { background: #777; color: #fff; text-align: center; }
+.mid h2 { text-align: center; }
+.image { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%2314251e'/%3E%3C/svg%3E"); background-clip: text; color: transparent; }
 </style></head><body>
 <h1 id="pale" class="gradient">Pale gradient</h1>
 <h2 id="readable" class="gradient readable">Readable gradient</h2>
 <h2 id="fill" class="gradient fill">Transparent text fill</h2>
 <h2 id="nested" class="gradient"><span>Inherited gradient</span></h2>
 <h2 id="backed" class="gradient backed">Clipped background color</h2>
+<h2 id="offset" class="gradient offset">Dark</h2>
+<h2 id="solid" class="solid">Solid clipped background</h2>
+<h2 id="image" class="image">Dark image fill</h2>
+<h2 id="obscured" class="gradient readable obscured"><span>Invisible text</span></h2>
+<section class="mid"><h2 id="interpolation" class="gradient interpolation">Midpoint</h2></section>
 </body></html>
