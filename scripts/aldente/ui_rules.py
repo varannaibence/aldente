@@ -99,7 +99,8 @@ def contrast(pg):
         if not e.get("ebg") or not ink or any(a["inter"] and a.get("disabled") for a in pg.ancestors(e)):
             continue
         need = pg.lim["contrast_large"] if large(e) else pg.lim["contrast"]
-        r = ratio(ink, e["ebg"])
+        colors = ink if isinstance(ink[0], list) else [ink]
+        r = min(ratio(c, e["ebg"]) for c in colors)
         if r < need:
             out.append((e, f"{r:.2f}:1 (needs {need}:1) on '{e['text'][:30]}'"))
     return out

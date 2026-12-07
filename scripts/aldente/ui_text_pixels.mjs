@@ -29,11 +29,17 @@ function markText({ i, marker, width, height }) {
   const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
   const w = Math.max(...rects.map((r) => r.right)) - x, h = Math.max(...rects.map((r) => r.bottom)) - y;
   if (w * h > 4_000_000) return null;
-  el.setAttribute(marker, "");
-  return { clip: { x, y, width: w, height: h }, rects };
+  let opacity = 1;
+  for (let node = el; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    opacity *= Number(style.opacity);
+    if (style.backgroundClip === "text") node.setAttribute(marker, "clip");
+  }
+  el.setAttribute(marker, `${el.getAttribute(marker) ?? ""} text`);
+  return { clip: { x, y, width: w, height: h }, rects, opacity };
 }
 
-async function lowestInk({ images, clip, rects, background }) {
+async function lowestInk({ images, clip, rects, opacity }) {
   const { x, y, width, height } = clip;
   const cx = Object.assign(document.createElement("canvas"), { width, height }).getContext("2d", { willReadFrequently: true });
   const rgba = async (base64) => {
@@ -43,21 +49,24 @@ async function lowestInk({ images, clip, rects, background }) {
     image.close();
     return cx.getImageData(0, 0, width, height).data;
   };
-  const actual = await rgba(images[0]), black = await rgba(images[1]), white = await rgba(images[2]);
+  const pixels = [];
+  for (const image of images) pixels.push(await rgba(image));
+  const [actual, black, white, backdrop] = pixels;
   const linear = Array.from({ length: 256 }, (_, i) => i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4);
   const lum = (r, g, b) => 0.2126 * linear[r] + 0.7152 * linear[g] + 0.0722 * linear[b] + 0.05;
-  const bg = lum(...background);
-  let worst = null, least = Infinity;
+  const fullCoverage = opacity === 1 ? 255 : Math.max(1, Math.floor(255 * opacity) - 1);
+  let worst = { ink: null }, least = Infinity;
   for (const { left, top, right, bottom } of rects) {
     for (let row = top; row < bottom; row++) {
       for (let col = left; col < right; col++) {
         const k = ((row - y) * width + col - x) * 4;
-        // The masks differ by 255 only within a fully covered glyph pixel.
-        if (white[k] - black[k] !== 255 || white[k + 1] - black[k + 1] !== 255 || white[k + 2] - black[k + 2] !== 255) continue;
-        const rgb = [actual[k], actual[k + 1], actual[k + 2]];
-        const l = lum(...rgb);
+        // The mask separation at full glyph coverage is scaled by ancestor opacity.
+        if (white[k] - black[k] < fullCoverage || white[k + 1] - black[k + 1] < fullCoverage || white[k + 2] - black[k + 2] < fullCoverage) continue;
+        const ink = [actual[k], actual[k + 1], actual[k + 2]];
+        const ebg = [backdrop[k], backdrop[k + 1], backdrop[k + 2]];
+        const l = lum(...ink), bg = lum(...ebg);
         const ratio = Math.max(l / bg, bg / l);
-        if (ratio < least) [least, worst] = [ratio, rgb];
+        if (ratio < least) [least, worst] = [ratio, { ink, ebg }];
       }
     }
   }
@@ -67,21 +76,22 @@ async function lowestInk({ images, clip, rects, background }) {
 async function measure(page, e, snap) {
   const marker = `data-aldente-${randomUUID()}`;
   const crop = await page.evaluate(markText, { i: e.i, marker, width: snap.sw, height: snap.dh });
-  if (!crop) return null;
+  if (!crop) return { ink: null };
   try {
     const shot = { fullPage: true, clip: crop.clip, scale: "css" };
     const capture = (style) => page.screenshot({ ...shot, style }).then((buffer) => buffer.toString("base64"));
-    const fill = (color) => `[${marker}] { -webkit-text-fill-color: ${color} !important; }`;
-    const images = [await capture(""), await capture(fill("black")), await capture(fill("white"))];
-    return await page.evaluate(lowestInk, { ...crop, images, background: e.ebg });
+    const fill = (color) => `[${marker}~="text"] { -webkit-text-fill-color: ${color} !important; }`;
+    const hideInk = `${fill("transparent")} [${marker}~="clip"] { background-image: none !important; background-color: transparent !important; }`;
+    const images = [await capture(""), await capture(fill("black")), await capture(fill("white")), await capture(hideInk)];
+    return await page.evaluate(lowestInk, { ...crop, images });
   } finally {
-    await page.evaluate(({ i, marker }) => window.__aldente.node(i)?.removeAttribute(marker), { i: e.i, marker });
+    await page.evaluate((attr) => document.querySelectorAll(`[${attr}]`).forEach((node) => node.removeAttribute(attr)), marker);
   }
 }
 
 export async function measureClippedText(page, snap) {
   for (const e of snap.elements) {
     if (!e.text || !e.ebg || e.fill?.[3] === 1 || !hasClippedBackground(e, snap.elements)) continue;
-    e.ink = await measure(page, e, snap);
+    Object.assign(e, await measure(page, e, snap));
   }
 }

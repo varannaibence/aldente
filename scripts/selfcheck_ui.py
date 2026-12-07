@@ -51,6 +51,11 @@ def check_ui_findings(fail, page, label, snaps):
             fail("E8", f"ui page {page['file']} ({label}, {cfg}): unexpected blockers {sorted(blocked)} (exit {rc})")
 
 
+def with_legacy_ink(snap):
+    elements = [{**e, "ink": [[*e["ink"], 1]]} if e.get("ink") else e for e in snap["elements"]]
+    return {**snap, "elements": elements}
+
+
 def check_ui(fail, warn, require=False, regen=False):
     pages = tomllib.loads((PACK / "evals" / "ui.toml").read_text()).get("page", [])
     fresh = render(pages, fail, warn, require or regen)
@@ -62,6 +67,8 @@ def check_ui(fail, warn, require=False, regen=False):
         stored = json.loads(stored_file.read_text())["snapshots"] if stored_file.exists() else None
         if stored is None:
             fail("L11", f"{stored_file.name} is missing; run selfcheck with --regen-ui")
+        elif "contrast" in page:
+            check_ui_findings(fail, page, "legacy stored", [with_legacy_ink(s) for s in stored])
         for label, snaps in (("stored", stored), ("rendered", fresh.get(page["file"]))):
             if snaps is not None:
                 check_ui_findings(fail, page, label, snaps)

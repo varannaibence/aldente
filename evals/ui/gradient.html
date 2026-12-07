@@ -14,6 +14,9 @@ h1, h2 { font-size: 28px; text-align: left; }
 .mid { background: #777; color: #fff; text-align: center; }
 .mid h2 { text-align: center; }
 .image { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%2314251e'/%3E%3C/svg%3E"); background-clip: text; color: transparent; }
+.faded { opacity: .35; }
+.faded-panel { background: #000; opacity: .35; }
+.faded-panel h2 { background-image: linear-gradient(90deg, #fff, #eee); }
 </style></head><body>
 <h1 id="pale" class="gradient">Pale gradient</h1>
 <h2 id="readable" class="gradient readable">Readable gradient</h2>
@@ -25,4 +28,6 @@ h1, h2 { font-size: 28px; text-align: left; }
 <h2 id="image" class="image">Dark image fill</h2>
 <h2 id="obscured" class="gradient readable obscured"><span>Invisible text</span></h2>
 <section class="mid"><h2 id="interpolation" class="gradient interpolation">Midpoint</h2></section>
+<h2 id="faded" class="gradient readable faded">Faded heading</h2>
+<section class="faded-panel"><h2 class="gradient">Faded dark panel</h2></section>
 </body></html>
