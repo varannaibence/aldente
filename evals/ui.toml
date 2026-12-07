@@ -28,3 +28,9 @@ block = ["U-contrast", "U-cut", "U-errors", "U-focus", "U-name", "U-overflow", "
 file = "tokens.html"
 expect = ["T-color", "T-font", "T-radius", "T-size", "T-space"]
 token_block = ["T-color", "T-font", "T-radius", "T-size"]
+
+[[page]]
+file = "gradient.html"
+expect = ["S-gradient-text", "U-contrast"]
+block = ["U-contrast"]
+contrast = ["h1#pale", "h2#fill", "h2#nested > span"]

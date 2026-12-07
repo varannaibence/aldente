@@ -77,14 +77,16 @@ def strip_comments(cmd):
 
 
 def simple_args(cmd):
-    lexer = shlex.shlex(strip_comments(cmd).replace("\\\n", ""), posix=True, punctuation_chars="()|;&<>")
+    operators = "()|;&<>\n"
+    lexer = shlex.shlex(strip_comments(cmd).replace("\\\n", "").strip(), posix=True, punctuation_chars=operators)
+    lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""
     try:
         args = list(lexer)
     except ValueError as e:
         raise SystemExit(f"aldente security: OSV override with licenses must be a simple argv command: {e}") from e
-    if not args or args[0] != "osv-scanner" or any(set(arg) <= set("()|;&<>") for arg in args):
+    if not args or args[0] != "osv-scanner" or any(set(arg) <= set(operators) for arg in args):
         raise SystemExit("aldente security: OSV override with licenses must be a simple osv-scanner argv command without shell operators")
     if any(ch in arg for arg in args for ch in "$`"):
         raise SystemExit("aldente security: OSV override with licenses cannot use shell expansion")
