@@ -73,16 +73,50 @@ async function lowestInk({ images, clip, rects, opacity }) {
   return worst;
 }
 
+function overrideInk({ marker, fill }) {
+  const hidden = fill === "transparent";
+  const selector = hidden ? `[${marker}]` : `[${marker}~="text"]`;
+  const saved = Array.from(document.querySelectorAll(selector), (node) => [node, node.getAttribute("style")]);
+  for (const [node] of saved) {
+    const roles = node.getAttribute(marker).trim().split(/\s+/);
+    if (roles.includes("text")) {
+      node.style.setProperty("-webkit-text-fill-color", fill, "important");
+      node.style.setProperty("-webkit-text-stroke-color", "transparent", "important");
+      node.style.setProperty("text-shadow", "none", "important");
+    }
+    if (hidden && roles.includes("clip")) {
+      node.style.setProperty("background-image", "none", "important");
+      node.style.setProperty("background-color", "transparent", "important");
+    }
+  }
+  return () => {
+    for (const [node, style] of saved) {
+      if (style === null) node.removeAttribute("style");
+      else node.setAttribute("style", style);
+    }
+  };
+}
+
+async function capture(page, shot, marker, fill) {
+  const restore = fill && await page.evaluateHandle(overrideInk, { marker, fill });
+  try {
+    return (await page.screenshot(shot)).toString("base64");
+  } finally {
+    if (restore) {
+      await restore.evaluate((undo) => undo());
+      await restore.dispose();
+    }
+  }
+}
+
 async function measure(page, e, snap) {
   const marker = `data-aldente-${randomUUID()}`;
   const crop = await page.evaluate(markText, { i: e.i, marker, width: snap.sw, height: snap.dh });
   if (!crop) return { ink: null };
   try {
     const shot = { fullPage: true, clip: crop.clip, scale: "css" };
-    const capture = (style) => page.screenshot({ ...shot, style }).then((buffer) => buffer.toString("base64"));
-    const fill = (color) => `[${marker}~="text"] { -webkit-text-fill-color: ${color} !important; }`;
-    const hideInk = `${fill("transparent")} [${marker}~="clip"] { background-image: none !important; background-color: transparent !important; }`;
-    const images = [await capture(""), await capture(fill("black")), await capture(fill("white")), await capture(hideInk)];
+    const images = [];
+    for (const fill of ["", "black", "white", "transparent"]) images.push(await capture(page, shot, marker, fill));
     return await page.evaluate(lowestInk, { ...crop, images });
   } finally {
     await page.evaluate((attr) => document.querySelectorAll(`[${attr}]`).forEach((node) => node.removeAttribute(attr)), marker);
