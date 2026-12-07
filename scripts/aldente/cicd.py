@@ -270,6 +270,18 @@ PROJECT_PYTHON_STEP = r'''      - name: Read project Python
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"'''
 
 
+def python_selector(first):
+    """Apply the generated reader's range/pyenv distinction before validating an exact pin."""
+    spec = re.split(r"\s+#", first, maxsplit=1)[0].rstrip()
+    terms = spec.replace("||", " ").split()
+    version = r"v?(?:[0-9]+|[xX*])(?:[.](?:[0-9]+|[xX*])){0,2}(?:[-+][0-9A-Za-z.+-]+)?"
+    bare_patch = re.match(r"^v?[0-9]+[.][0-9]+[.][0-9]+(?:[-+][0-9A-Za-z.+-]+)?\s", spec)
+    explicit_range = re.search(r"\|\||[<>=~^]|\s+-\s+", spec)
+    is_range = all(re.fullmatch(rf"(?:<=|>=|[<>=~^])?(?:{version})?", term) for term in terms if term != "-")
+    selected = spec if is_range and (not bare_patch or explicit_range) else terms[0]
+    return selected.partition("/")[0]
+
+
 def python_steps(root):
     pin = root / ".python-version"
     pinned = pin.exists()
@@ -286,8 +298,8 @@ def python_steps(root):
     pre = []
     selector = 'python-version: "3.12"'
     if first:
-        selected = first.partition("/")[0]
-        m = re.match(r"^(\d+)\.(\d+)", selected)
+        selected = python_selector(first)
+        m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.\d+)?(?:[-+][0-9A-Za-z.+-]+)?", selected)
         if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
             raise SystemExit(f"aldente cicd: .python-version pins Python {selected}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
         pre = [PROJECT_PYTHON_STEP]
