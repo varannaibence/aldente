@@ -34,6 +34,10 @@ def check_ui_findings(fail, page, label, snaps):
             hits = {sel for rid, _, _, rows in ui_audit.audit(snap, ui_audit.LIMITS) if rid == "U-contrast" for sel, _ in rows}
             if hits != set(page["contrast"]):
                 fail("E8", f"ui page {page['file']} ({label}, {snap['vw']}px): unexpected contrast failures {sorted(hits)}")
+            sampled = {e["sel"] for e in snap.get("elements", []) if e.get("ink")}
+            missing = set(page.get("sampled_ink", [])) - sampled
+            if missing:
+                fail("E8", f"ui page {page['file']} ({label}, {snap['vw']}px): missing contrast samples {sorted(missing)}")
     audits = [({}, page.get("block", []))]
     if "token_block" in page:
         audits.append(({"ui": {"token_coverage": 0.8}}, page["token_block"]))

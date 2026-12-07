@@ -40,7 +40,7 @@ def executable_token(cmd):
     return ""
 
 
-def strip_comments(cmd):
+def strip_shell_trivia(cmd):
     out = []
     quote = ""
     escaped = False
@@ -50,13 +50,16 @@ def strip_comments(cmd):
         ch = cmd[i]
         i += 1
         if escaped:
-            out.append(ch)
+            if ch == "\n":
+                out.pop()
+            else:
+                out.append(ch)
+                word_start = False
             escaped = False
             continue
         if ch == "\\" and quote != "'":
             out.append(ch)
             escaped = True
-            word_start = False
             continue
         if quote:
             out.append(ch)
@@ -78,7 +81,7 @@ def strip_comments(cmd):
 
 def simple_args(cmd):
     operators = "()|;&<>\n"
-    lexer = shlex.shlex(strip_comments(cmd).replace("\\\n", "").strip(), posix=True, punctuation_chars=operators)
+    lexer = shlex.shlex(strip_shell_trivia(cmd).strip(), posix=True, punctuation_chars=operators)
     lexer.whitespace = " \t\r"
     lexer.whitespace_split = True
     lexer.commenters = ""

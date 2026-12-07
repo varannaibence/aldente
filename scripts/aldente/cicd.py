@@ -299,7 +299,7 @@ def python_steps(root):
     selector = 'python-version: "3.12"'
     if first:
         selected = python_selector(first)
-        m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.\d+)?(?:[-+][0-9A-Za-z.+-]+)?", selected)
+        m = re.fullmatch(r"v?(\d+)\.(\d+)(?:\.(?:\d+|[xX*]))?(?:[-+][0-9A-Za-z.+-]+)?", selected)
         if m and (int(m.group(1)), int(m.group(2))) < (3, 11):
             raise SystemExit(f"aldente cicd: .python-version pins Python {selected}, but aldente needs Python 3.11+; pin 3.11+ or set up a separate referee runtime")
         pre = [PROJECT_PYTHON_STEP]

@@ -33,4 +33,5 @@ token_block = ["T-color", "T-font", "T-radius", "T-size"]
 file = "gradient.html"
 expect = ["S-gradient-text", "U-contrast"]
 block = ["U-contrast"]
-contrast = ["h1#pale", "h2#fill", "h2#nested > span"]
+contrast = ["h1#pale", "h2#fill", "h2#nested > span", "h2#obscured > span", "section.mid > h2#interpolation"]
+sampled_ink = ["h2#readable", "h2#backed", "h2#offset", "h2#solid", "h2#image"]
