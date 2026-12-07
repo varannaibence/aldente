@@ -36,6 +36,7 @@ PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM|CD"   # two-letter rule prefixes
 RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
+SKILL_COUNT = re.compile(r"(?i)\b(?:\d+|sixteen|seventeen|eighteen|nineteen|twenty(?:[-\s][a-z]+)?|thirty(?:[-\s][a-z]+)?)\s+skills say what to do")
 LEAVES = {"aldente-cicd", "aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
           "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
@@ -189,6 +190,17 @@ def lint_files():
             fail("L13", f"{rel} has the name of a stdlib module; scripts/aldente is on sys.path, so it would replace that module for every import (lesson L1)")
 
 
+def skill_count_problems(readme, names):
+    """The README once said 16 skills while skills/ had 25 (9e6bc18). The folders are the count."""
+    out = []
+    if m := SKILL_COUNT.search(readme):
+        out.append(f"README says '{m.group(0)}' but skills/ has {len(names)}. Delete the number; the folders are the count.")
+    rows = re.findall(r"^\| `([a-z][a-z0-9-]*)` \|", readme, re.M)
+    if sorted(rows) != sorted(names) or len(rows) != len(set(rows)):
+        out.append(f"README skill table {rows} does not list skills/ {sorted(names)} once each.")
+    return out
+
+
 def lint():
     skills = read_skills()
     defined, cited = {}, []
@@ -199,6 +211,9 @@ def lint():
     lint_citations(skills, defined, cited)
     lint_routing(skills)
     lint_files()
+    names = sorted(p.parent.name for p in (PACK / "skills").glob("*/SKILL.md"))
+    for problem in skill_count_problems((PACK / "README.md").read_text(), names):
+        fail("L14", problem)
     return skills
 
 
