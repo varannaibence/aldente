@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { measureClippedText } from "./ui_text_pixels.mjs";
 
 // Playwright comes from the project (or ALDENTE_PLAYWRIGHT_FROM, or the global npm root), never from the pack.
 export function playwright() {
@@ -125,7 +126,7 @@ function paintsBehind(el) {
 function styleOf(s) {
   const radii = [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomLeftRadius, s.borderBottomRightRadius].map(px);
   return {
-    c: color(s.color), bg: color(s.backgroundColor), bgi: s.backgroundImage === "none" ? "" : s.backgroundImage.slice(0, 300),
+    c: color(s.color), fill: color(s.webkitTextFillColor || s.color), bg: color(s.backgroundColor), bgi: s.backgroundImage === "none" ? "" : s.backgroundImage.slice(0, 300),
     stops: colors(s.backgroundImage), clip: s.backgroundClip || s.webkitBackgroundClip || "",
     ff: s.fontFamily.split(",")[0].replace(/["']/g, "").trim().toLowerCase(), fs: px(s.fontSize), fw: px(s.fontWeight),
     ls: s.letterSpacing === "normal" ? 0 : px(s.letterSpacing), tt: s.textTransform, ta: s.textAlign, rad: Math.max(...radii),
@@ -186,7 +187,9 @@ function fillsBehind(e, out) {
   const fills = [];
   for (let n = e.i; n >= 0; n = out[n].p) {
     const a = out[n];
-    if (a.bgi || a.pbg) return null;
+    if (a.pbg) return null;
+    if (a.clip === "text") continue;
+    if (a.bgi) return null;
     if (a.bg && a.bg[3] > 0) fills.push(a.bg);
     if (a.bg && a.bg[3] >= 0.99) break;
   }
@@ -271,7 +274,8 @@ function collect() {
     index.set(el, out.length - 1);
   }
   backgrounds(out);
-  window.__aldente = { focus: () => focused(index) };
+  const nodes = [...index.keys()];
+  window.__aldente = { focus: () => focused(index), node: (i) => nodes[i] };
   const body = getComputedStyle(document.body);
   return {
     url: location.href, vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, dh: document.documentElement.scrollHeight,
@@ -308,6 +312,7 @@ async function snapshot(page, url, [w, h], tabs) {
   await page.evaluate(() => document.fonts && document.fonts.ready);
   await page.addStyleTag({ content: "*,*::before,*::after{transition:none!important;animation:none!important}" });
   const snap = await page.evaluate(SCRIPT);
+  await measureClippedText(page, snap);
   return { ...snap, note, focus: await tabThrough(page, tabs) };
 }
 

@@ -12,13 +12,14 @@ PACK = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PACK / "scripts" / "aldente"))
 checks, config, gitdiff, hooks, slop, seed, quality = (__import__(m) for m in ("checks", "config", "gitdiff", "hooks", "slop", "seed", "quality"))
 import selfcheck_cases as cases
+import selfcheck_ui
 import selfcheck_skillpack
 
 ALLOWED_FILES = [
     "README.md", "LICENSE", "aldente.toml", "install.sh", ".gitignore", ".github/workflows/selfcheck.yml",
     "skills/*/SKILL.md", "skills/aldente-verify/reference.md", "skills/aldente-ui-tester/fixture.ts",
     "scripts/selfcheck.py", "scripts/selfcheck_cases.py", "scripts/selfcheck_tools.py", "scripts/selfcheck_security.py", "scripts/selfcheck_toolchain.py", "scripts/selfcheck_agents.py", "scripts/selfcheck_sessions.py", "scripts/selfcheck_factory.py", "scripts/aldente/*.py", "scripts/aldente/ui_collect.mjs", "scripts/aldente/ui_monkey.mjs", "evals/*.toml", "evals/*.py", "data/*.json",
-    "scripts/selfcheck_skillpack.py", "evals/skillpack-replay.jsonl", "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
+    "scripts/selfcheck_skillpack.py", "scripts/selfcheck_ui.py", "scripts/aldente/ui_text_pixels.mjs", "evals/skillpack-replay.jsonl", "evals/ui/*.html", "evals/ui/*.snap.json", ".aldente/lessons.jsonl",
 ]
 # Goal -> rule IDs that carry it. 8 (self-check) is this script; 12 (any project) is config.py inference.
 REQUIREMENTS = {
@@ -36,7 +37,6 @@ PREFIX2 = "LP|DB|EV|SC|PF|OB|RL|OW|TM|CD"   # two-letter rule prefixes
 RULE_ID = re.compile(rf"^\s*(?:-|\d+\.)\s+(?:\*\*)?((?:{PREFIX2}|[A-Z])\d{{1,2}})\b")
 CITED = re.compile(rf"(?<![\w-])((?:{PREFIX2}|[A-Z])\d{{1,2}})(?![\w.])")
 LEAF_SECTIONS = ["## Rules", "## Don't", "## Example", "## Done when"]
-SKILL_COUNT = re.compile(r"(?i)\b(?:\d+|sixteen|seventeen|eighteen|nineteen|twenty(?:[-\s][a-z]+)?|thirty(?:[-\s][a-z]+)?)\s+skills say what to do")
 LEAVES = {"aldente-cicd", "aldente-design", "aldente-product", "aldente-verify", "aldente-ui-tester", "nonna", "capisci", "aldente-map", "piano", "aldente-creative", "aldente-unslop-ui", "aldente-unslop-text", "aldente-arena", "aldente-nitpick", "aldente-afk", "aldente-maintain",
           "aldente-loop", "aldente-debug", "aldente-evals", "aldente-security", "aldente-perf", "aldente-onboard", "aldente-release", "aldente-own", "aldente-team"}
 USER_ONLY = {"piano"}
@@ -190,17 +190,6 @@ def lint_files():
             fail("L13", f"{rel} has the name of a stdlib module; scripts/aldente is on sys.path, so it would replace that module for every import (lesson L1)")
 
 
-def skill_count_problems(readme, names):
-    """The README once said 16 skills while skills/ had 25 (9e6bc18). The folders are the count."""
-    out = []
-    if m := SKILL_COUNT.search(readme):
-        out.append(f"README says '{m.group(0)}' but skills/ has {len(names)}. Delete the number; the folders are the count.")
-    rows = re.findall(r"^\| `([a-z][a-z0-9-]*)` \|", readme, re.M)
-    if sorted(rows) != sorted(names) or len(rows) != len(set(rows)):
-        out.append(f"README skill table {rows} does not list skills/ {sorted(names)} once each.")
-    return out
-
-
 def lint():
     skills = read_skills()
     defined, cited = {}, []
@@ -211,9 +200,7 @@ def lint():
     lint_citations(skills, defined, cited)
     lint_routing(skills)
     lint_files()
-    names = sorted(p.parent.name for p in (PACK / "skills").glob("*/SKILL.md"))
-    for problem in skill_count_problems((PACK / "README.md").read_text(), names):
-        fail("L14", problem)
+    selfcheck_skillpack.check_readme(fail)
     return skills
 
 
@@ -375,8 +362,8 @@ def main():
     cd = cases.check_cicd(fail)
     cases.check_lessons(fail)
     cases.check_git_paths(fail)
-    cases.check_monkey(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1")
-    ui = cases.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
+    selfcheck_ui.check_monkey(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1")
+    ui = selfcheck_ui.check_ui(fail, warn, require="--require-ui" in sys.argv or os.environ.get("ALDENTE_REQUIRE_UI") == "1", regen="--regen-ui" in sys.argv)
     check_seed()
     check_commit_sizes()
     import selfcheck_agents

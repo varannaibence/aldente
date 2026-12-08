@@ -45,6 +45,10 @@ def check_security(fail):
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source --licenses=Apache-2.0 -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -licenses=Apache-2.0 -r ."}},
         {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -r . | tee osv.log"}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -r .; osv-scanner scan image img.tar"}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -r .\nosv-scanner scan image img.tar"}},
+        {"security": {"licenses": ["MIT"], "osv": "osv-scanner scan source -r . # first scan\nosv-scanner scan image img.tar"}},
+        {"security": {"licenses": ["MIT"], "osv": r"osv-scanner scan source -r \\" + "\nosv-scanner scan image img.tar"}},
     ]
     old = os.environ["PATH"]
     os.environ["PATH"] = f"{stubs}:/usr/bin:/bin"
