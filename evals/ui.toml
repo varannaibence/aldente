@@ -1,5 +1,6 @@
 # Each page under evals/ui/ renders at 1440x900 and 390x844. expect is the exact set of ui_audit rule ids that fire
-# across both renders. Every rule fires on some page; the quiet pages (expect = []) guard honest design.
+# across both renders. block lists findings that fail a normal audit.
+# Every rule fires on some page; the quiet pages (expect = []) guard honest design.
 # After changing a page or the collector: python3 scripts/selfcheck.py --regen-ui
 
 [[page]]
@@ -21,7 +22,16 @@ expect = ["S-cards", "S-glass", "S-glow"]
 [[page]]
 file = "ux.html"
 expect = ["U-contrast", "U-cut", "U-errors", "U-focus", "U-line", "U-name", "U-overflow", "U-target", "U-tiny", "X-choices"]
+block = ["U-contrast", "U-cut", "U-errors", "U-focus", "U-name", "U-overflow", "U-target"]
 
 [[page]]
 file = "tokens.html"
 expect = ["T-color", "T-font", "T-radius", "T-size", "T-space"]
+token_block = ["T-color", "T-font", "T-radius", "T-size"]
+
+[[page]]
+file = "gradient.html"
+expect = ["S-gradient-text", "U-contrast"]
+block = ["U-contrast"]
+contrast = ["h1#pale", "h2#fill", "h2#nested > span", "h2#obscured > span", "section.mid > h2#interpolation", "h2#faded", "section.faded-panel > h2.gradient", "h2#moving"]
+sampled_ink = ["h2#readable", "h2#backed", "h2#offset", "h2#solid", "h2#image", "h2#important", "h2#important-fill", "h2#shadowed", "h2#darkened"]

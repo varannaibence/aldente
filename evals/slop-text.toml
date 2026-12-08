@@ -288,6 +288,7 @@ export function Hero() {
 }
 '''
 expect = ["Z-fake-stat", "Z-generic-cta"]
+block = ["Z-fake-stat"]
 
 [[case]]
 name = "testimonials with stock people, placeholder copy and uptime claim"
@@ -301,6 +302,7 @@ content = '''
 </section>
 '''
 expect = ["Z-fake-social", "Z-fake-stat", "Z-placeholder-copy"]
+block = ["Z-fake-social", "Z-fake-stat", "Z-placeholder-copy"]
 
 [[case]]
 name = "placeholder feature names in markup"
@@ -310,6 +312,7 @@ content = '''
 <p>Your headline here</p>
 '''
 expect = ["Z-placeholder-copy"]
+block = ["Z-placeholder-copy"]
 
 [[case]]
 name = "sourced stat, one named CTA and a spec that mentions feature 1 in prose"

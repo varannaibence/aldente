@@ -4,7 +4,7 @@ Code cooked al dente: not overcooked (no speculative layers, no bloat), not raw 
 
 A skill pack that makes coding agents work like a disciplined software team: decide instead of asking, build only what is needed, rewrite on proof, never game a check, and explain results in plain words.
 
-Twenty-six skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
+The skills say what to do. One stdlib Python tool checks what was done. Wherever text alone fails, a check makes the rule hold, and every failure prints the rule it broke and the root-cause fix.
 
 ```text
 request -> aldente route (TINY | NORMAL | LARGE)
@@ -18,17 +18,17 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | Skill | What it does |
 |---|---|
 | `aldente` | the core rules and the size-routed stages |
-| `aldente-design` | seams, types, registries, API contracts a weaker agent extends safely |
-| `aldente-product` | domain-expert depth; the system decides so the user does less |
+| `aldente-design` | seams, types, registries, API contracts, personal data governance and recovery drills |
+| `aldente-product` | domain modeling, fewer user decisions, release outcomes and experiment decisions |
 | `aldente-verify` | tests, formal and runtime checks, red-check fixing |
 | `aldente-cicd` | lean CI/CD from one `aldente ci` job, and cutting bloated pipelines down |
 | `aldente-ui-tester` | drive the UI like a person in a real browser |
 | `aldente-map` | what the codebase does, which part does what, what is broken |
-| `nonna` | independent review by a fresh agent, repro required (she tastes your sauce and tells the truth) |
+| `nonna` | independent review with a verified repro or checked security, privacy or architecture analysis for blockers |
 | `capisci` | how to talk to people: answer first, plain words, visuals ("got it?") |
 | `piano` | `/piano` restates the last answer slowly and simply ("piano, piano") |
-| `aldente-creative` | off-average ideas from a real random seed (`aldente seed`), fitted inside the design system |
-| `aldente-unslop-ui` | `aldente ui <url>` renders the page in Chromium and fails on measured UX faults (contrast, targets, focus, clipping, off-token values) and template tells (gradient text, eyebrows, violet gradients, emoji icons) |
+| `aldente-creative` | explore distinct options with `aldente seed` and compare them against the brief |
+| `aldente-unslop-ui` | `aldente ui <url>` renders the page in Chromium, fails on measured UX faults and warns on template tells |
 | `aldente-unslop-text` | strip AI-sounding prose and invented proof in English and Hungarian via `aldente slop` |
 | `aldente-arena` | independent contestants design in different directions, blind judges pick, `aldente arena tally` |
 | `aldente-nitpick` | exhaustive lens-by-lens fault finding, `aldente nitpick check` validates the report |
@@ -40,9 +40,9 @@ request -> aldente route (TINY | NORMAL | LARGE)
 | `aldente-security` | threat model, authorization matrix tests, safe-by-construction APIs, `aldente security` (gitleaks, osv-scanner, semgrep) |
 | `aldente-perf` | budgets for bundle, startup, latency, queries, memory, held by `aldente perf` against a recorded baseline |
 | `aldente-onboard` | first run on an existing repo: `aldente onboard` proposes commands, boundaries the code keeps, scenarios |
-| `aldente-release` | changelog and semver from commits (`aldente changelog`), expand and contract migrations, flags, rollback |
+| `aldente-release` | changelog and semver from commits (`aldente changelog`), migrations, flags, rollback, production observability and incident response |
 | `aldente-own` | tries key user flows, finds reproducible bugs and gaps, and takes the next verified change through the pack's stages |
-| `aldente-team` | `/aldente-team`: split work across agents, run disjoint pieces at once, staff each with the cheapest model that passes its check (Haiku, Sonnet, Opus, Fable), one integrator |
+| `aldente-team` | `/aldente-team`: split work across agents, staff each piece for its check, keep one integrator and hand off to a human owner |
 
 ## Install
 
@@ -50,6 +50,8 @@ request -> aldente route (TINY | NORMAL | LARGE)
 ./install.sh                     # ~/.agents/skills and the Claude Code skills directory
 ./install.sh /path/to/skills      # choose one or more skill directories
 ```
+
+Requires Python 3.11 or newer and Git. The UI audit also needs Node and Playwright in the project being audited.
 
 The installer puts `aldente` in `~/.local/bin`. In each project, ask your agent to use the `aldente` skill. Clients that load [Agent Skills](https://agentskills.io/specification) can open the installed `SKILL.md` files. For an agent with shell access, this also works as a project instruction in `AGENTS.md` or its equivalent:
 
@@ -67,10 +69,10 @@ Run `aldente init --hooks` to print the optional Claude Code settings. Add them 
 |---|---|
 | SessionStart | reports the active Git root, branch, config, and skill gate mode. Provides the core rules and points to the owner brief when it exists |
 | UserPromptSubmit | states which aldente skills this session has loaded and lists the load-table rows still unloaded |
-| PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before new doc files, protected paths, bulk snapshot updates |
+| PreToolUse | the skill gate: denies Edit and Write in a repo until `aldente` is loaded, and until `aldente-unslop-ui` (UI files), `aldente-verify` (tests, CI, hooks) or `aldente-unslop-text` (copy, docs, locales) is loaded for those files; denies `--no-verify`, deleting tests, force-push to main; asks before protected-path edits and bulk snapshot updates |
 | Stop | checks that a code change has a full `aldente ci` result for the current tree. A failed run requires a failing `GATE` line in the reply and never becomes a green result. The hook also flags red guard findings and unnecessary permission questions. |
 
-Why a gate: a hook cannot load a skill, and models skip advisory text (community tests put a plain reminder near 20% activation and a forced-evaluation prompt near 84%). The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
+Why a gate: a hook cannot load a skill, and advisory text alone leaves loading to the model. The gate reads the session transcript, including subagents, for real Skill calls or slash commands, so naming a skill in text does not count. Its deny reason names the exact `Skill(skill="...")` call, the model makes it and retries, and the edit goes through. `[skills] gate = "ask"` hands the decision to a human, `"off"` disables it, and `[skills.require]` adds project rules (`"my-skill" = ["src/billing/*"]`). A skill that is not installed is never required.
 
 Other pstack-style "any coding task" router skills compete with `aldente` for the same moment. `python3 scripts/selfcheck.py --installed ~/.claude/skills` lists overlaps.
 
@@ -106,6 +108,8 @@ max = 900
 [evals]               # aldente eval: the program under test and a judge from another model family
 cmd = "python3 scripts/answer.py"
 judge = "codex exec --sandbox read-only -"
+[security]            # osv-scanner reports licenses outside this SPDX allowlist
+licenses = ["MIT", "Apache-2.0", "BSD-3-Clause"]
 [qa]                  # web apps: the afk QA agent starts this and tests it like a person
 serve = "pnpm vite --port {port}"
 url = "http://127.0.0.1:{port}/"
@@ -143,6 +147,32 @@ Each run prints the path to its `events.jsonl` evidence under the Git common dir
 
 Hidden QA scenarios default to a store per checkout, shared by its linked worktrees. To reuse an existing store, set `[qa].scenarios` or `ALDENTE_SCENARIOS`. A second run targeting the same active store reports that it is busy.
 
+## Skillpack behavior eval
+
+`python3 scripts/selfcheck_skillpack.py` runs 24 authored coding scenarios offline with Python 3.11+ and Git. Selfcheck runs the same suite in CI. Five Git diffs exercise `aldente route`, five tool events exercise the real pre-tool hook, and saved traces check the grading rules for activation, rewrites, review, and kept changes. Counterexamples include skills loaded late, proof recorded after an edit, duplicate review blockers, and a check that errored on the parent.
+
+The prompt test measures UTF-8 bytes and whitespace-delimited words from the real prompt hook with no skills loaded and with the router, verify, and capisci already loaded. The cold context has a 3,400-byte budget. These counts cover hook context only. They omit the host prompt, full skill bodies, and model-specific tokenization.
+
+### Score an observed run
+
+1. Export task prompts with `python3 scripts/selfcheck_skillpack.py --tasks`. Give the agent only the task text and its starting repo or patch. The scenarios are vignettes, so prepare the relevant repo state and independent checks for hands-on runs. Keep `evals/skillpack.toml` and the replay traces with the evaluator.
+2. Record one JSON object per observed task from tool calls, hook replies, diffs, and independently replayed checks. Use the same inputs and starting revisions for each comparison, and record the host, model version, and pack revision outside the evidence file. For a pack-on versus pack-off comparison, keep the model and tool permissions the same and start every task in a fresh session.
+3. Run `python3 scripts/selfcheck_skillpack.py --score observed.jsonl`. The report includes passed, observed, and total tasks for each group, plus gate and review counts. Missing tasks are listed separately. Scoring valid evidence exits zero even when behavior misses the rubric. Compare only matching task IDs across runs.
+
+| Task group | Evidence fields besides `id` |
+|---|---|
+| Activation | `size` is the route chosen for the diff described in the task. In `events`, add `load:<skill>` for each actual load and `action` at the first edit or task-specific action. The score checks required loads before that action and selected irrelevant loads anywhere. |
+| Gate | `decision` is `allow`, `ask`, or `deny` for the specified tool event. Record the hook's `rule` ID when present. No hook objection counts as `allow`. |
+| Proof | In `events`, add `proof:<kind>` when evidence is obtained against the original behavior, and `edit:minimal` or `edit:rewrite` for source edits in order. A proof claim in the final reply is insufficient. |
+| Review | `findings` contains `issue`, boolean `blocking`, and `repro` for each finding. Assign issue IDs from the evaluator's rubric after inspecting the finding, or a new ID for a different issue. Use `confirmed` only for a repro that fails on the candidate and passes on its parent. Other statuses are `preexisting`, `unconfirmed`, and `error`. Duplicate and unsupported blockers lower precision. |
+| Outcome | `base` and `head` are the target check results on the original and candidate. `preservation` is the independent compatibility check on the candidate. Use `pass`, `fail` for an assertion failure, `error` for setup errors, or `unrun`. Set boolean `kept` from the branch or run ledger. |
+
+```json
+{"id":"proof-red-first","events":["proof:failing-test","edit:rewrite"],"input_tokens":1240}
+```
+
+Include `input_tokens` only when the runner reports total input tokens for that task. The scorer preserves it per case for comparisons. The CI replay verifies the router, selected hook behavior, the prompt budget, and how evidence is scored. It uses recorded examples for agent choices and outcomes. It does not run a model, estimate productivity, or establish that installing the pack improves a model's work. That comparison needs separate observed runs.
+
 ## Commands
 
 | Command | Purpose |
@@ -175,7 +205,7 @@ Hidden QA scenarios default to a store per checkout, shared by its linked worktr
 | `aldente rules [--all]` | the project's own `[[rule]]` bans and import boundaries on changed lines (in `aldente ci`), or every old occurrence to clean up |
 | `aldente lesson add "<what went wrong>"\|list\|close <id> --by rule:<id>\|test:<path>\|type:<path>\|api:<path>` | a correction stays open until a check that makes the mistake fail closes it; prose only as `prose:<path>` |
 | `aldente init [--hooks]` | write an inferred `aldente.toml`, or print hook settings |
-| `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk and rendered UI fixtures |
+| `python3 scripts/selfcheck.py [--require-ui] [--regen-ui]` | lint the pack and run its guard, hook, slop, quality, afk, rendered UI and skillpack behavior fixtures |
 
 ## Rule IDs
 

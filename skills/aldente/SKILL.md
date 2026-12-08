@@ -11,45 +11,47 @@ description: Core working rules for any coding task in any language. Decide and 
 2. N2 Build only what the request or a failing test needs.
 3. N3 Existing code has no authority. Rewrite it on proof (P2), never on taste.
 4. N4 Never game a check. A red check is information about the code, not an obstacle.
-5. N5 Create no doc files. Write a comment only for a non-obvious why.
+5. N5 Keep useful docs in an owned source of truth (D1). Write a comment only for a non-obvious why.
 6. N6 Answer first, in the user's language.
 7. N7 Load every matching skill before acting. Use the agent's skill loader or run `aldente context <skill>` to read its instructions. In Claude Code, the optional `deny` hook requires native skill loading and names the call to make.
 
 ## Startup
 
+- Before acting, load every skill that matches the task (N7), including skills used in later stages. Run each check or review in its assigned stage.
 - Read `aldente.toml` if it exists. If not, infer lint, typecheck and test commands from the manifests and continue. Create `aldente.toml` only when the user asks (`aldente init`).
-- Read every leaf the table below matches before the first edit.
 
 | Signal | Read |
 |---|---|
-| new module, changed exports, signature, schema or wire format | aldente-design |
-| real-world rules (money, time, health, law, logistics, games) or anything a person fills in or looks at | aldente-product |
-| writing or changing tests or hooks, any red check | aldente-verify |
-| writing, generating, reviewing or cleaning up CI/CD workflows or pipelines | aldente-cicd |
-| the change touches screens, components, styles or a flow a user clicks through | aldente-ui-tester |
-| a NORMAL or LARGE change has passed its own checks | nonna |
-| writing a chat reply, review text or final report | capisci |
-| someone asks what the codebase does, where something lives, or what state it is in | aldente-map |
-| a creative choice (name, concept, layout, copy, mechanic) is left open, or the user calls a result generic or safe | aldente-creative |
-| writing or restyling markup or styles for a page, section or component | aldente-unslop-ui |
-| writing UI strings, locale files, docs, commit messages or PR bodies | aldente-unslop-text |
-| a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
-| the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
-| the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
-| writing or refactoring functions, a quality gate in aldente ci, tech debt, or the same edit in 5 or more places | aldente-maintain |
-| the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
-| something fails, crashes or regressed and the cause is unknown | aldente-debug |
-| code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
-| auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
-| a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
-| aldente is new to this repo, or there is no aldente.toml | aldente-onboard |
-| the person hands the whole repo over, or says to take it over or develop it as yours | aldente-own |
-| work splits into parts for several agents, or model choice and token cost matter | aldente-team |
-| a release, version bump, deploy, or schema change that ships | aldente-release |
+| Module seams, types, API contracts or data governance | aldente-design |
+| Domain rules, user decisions, UI states or product outcomes | aldente-product |
+| Tests, hooks or red checks | aldente-verify |
+| CI/CD workflows | aldente-cicd |
+| Verify a changed screen or journey in a browser or simulator | aldente-ui-tester |
+| Independent review of a checked NORMAL or LARGE change | nonna |
+| Chat, review text or final report | capisci |
+| Explain a codebase, location or current state | aldente-map |
+| An open creative choice or a generic result | aldente-creative |
+| Style or audit rendered markup and CSS | aldente-unslop-ui |
+| UI copy, locales, docs, commits or PR prose | aldente-unslop-text |
+| Requested arena or 3+ costly design alternatives | aldente-arena |
+| Requested audit or security lens for LARGE changes | aldente-nitpick |
+| Unattended work while the person is away | aldente-afk |
+| Function edits, quality gates, debt or bulk changes | aldente-maintain |
+| A defined feature to finish alone or in parallel | aldente-loop |
+| Unexplained failure or regression | aldente-debug |
+| LLM code, prompts, models or retrieval | aldente-evals |
+| Auth, permissions, payments, uploads, webhooks, input to queries or secrets | aldente-security |
+| Performance risks, dependencies or hot paths | aldente-perf |
+| New to the repo or missing aldente.toml | aldente-onboard |
+| Take ownership of the repo | aldente-own |
+| Agent staffing, cost or handoff | aldente-team |
+| Release, deploy, migration or production operations | aldente-release |
+
+For UI work, product defines decisions and states, design defines code and data contracts, unslop-ui checks rendered markup and styles, ui-tester proves journeys, and nitpick audits risk using that evidence. Run only the roles the change calls for.
 
 ## Size routing
 
-`aldente route` sizes the change from the diff; lockfiles and snapshots do not count. Your first estimate picks the starting stages; the computed size can only move the change up.
+`aldente route` sizes the change from the diff using the pack's routing defaults. Lockfiles and snapshots do not count. Your first estimate picks the starting stages. The computed size can move the change up.
 
 | Size | When | Stages |
 |---|---|---|
@@ -63,7 +65,7 @@ Risk paths do not change the size. They add only their own check: a dependency m
 
 Each stage is a role you play. Each gate is a command or an artifact, never your own opinion that it looks fine.
 
-1. **Spec** (product owner). Write 1 to 7 acceptance criteria, each one observable outcome in one line ("GET /invoices?unpaid=1 returns only unpaid invoices"). Add `Assumed:` lines for each ambiguity you resolved. They live in the reply or PR body, never in a file.
+1. **Spec** (product owner). Write the few observable acceptance criteria needed to cover the change ("GET /invoices?unpaid=1 returns only unpaid invoices"). Note resolved ambiguities as `Assumed:` in the reply or PR body.
 2. **Prove** (QA who distrusts the author). Write the test that encodes each criterion at the lowest level that can see it, and watch it fail for the right reason before you change source. For a bug, reproduce it first.
 3. **Build** (lazy senior). Apply the S and P rules. `aldente ci` green, quality ratchet included (aldente-maintain).
 4. **Review** (stranger paid per real bug). Run nonna.
@@ -79,11 +81,11 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 ## Guide
 
-When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command. Skills combine by stage: each row loads its skills in this order.
+When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command.
 
 | Goal | Combo |
 |---|---|
-| a feature, together | F playbook: aldente-design, aldente-product, build, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
+| a feature, together | F playbook: aldente-design, aldente-product, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
 | a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
 | several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
 | a bug | aldente-debug (`aldente bisect`), then the B playbook |
@@ -96,17 +98,17 @@ When the person invokes aldente with no task, or asks what to do or how to combi
 
 Isolation: an afk run and every loop each get their own branch, worktree and lock, so they run side by side. The loop is code; agents only do one step each (LP3).
 
-## Tie-breaks
+## Rule precedence
 
-- P (rewrite) beats S (small) only with a P2 proof.
-- A registry (M5) needs 3 or more kinds or the same switch in 2 or more places. Below that, S4 wins.
-- Anything outward-facing is A4, whatever else applies.
-- A blocking guard finding wins. On a warning you may keep the code if the reply shows why it is a false positive.
+- **Hard gates.** Host instructions and required approvals (A4) come first. Preserve correctness, security, privacy, data integrity, accessibility and test integrity. Surface conflicts before proceeding with affected work.
+- **Repo policy.** Follow explicit task choices and respect enforced repo contracts and configured checks. Resolve a conflict through project review or report it. Keep checks running, report any that fail, and propose changes to policy separately. Use tests, types and measurements to establish contracts.
+- **Advisory heuristics.** Pack defaults fill gaps in the task and repo. Calibrate budgets with repo-approved settings or measurements. Prefer the more specific guidance within its layer. Rewrites still need P2 proof; use S4 and M5 for seams.
+- **Creative taste.** Palette, layout and phrasing are choices within the brief and design system. Style warnings are advice unless the repo enforces them. Explain a tradeoff that justifies keeping a warning.
 
 ## A: Autonomy
 
 - A1 Sort every would-be question into one class: FACT, REVERSIBLE, GATED, PREFERENCE.
-- A2 FACT (answerable by reading code, grep, running a command, or an experiment of 15 minutes or less): find it and cite the command and the output line. Never ask.
+- A2 FACT (answerable by reading code, grep, running a command or a short experiment): find it and cite the evidence. Use 15 minutes as a starting budget for an experiment.
 - A3 REVERSIBLE (git or a local undo restores it, including deleting tracked files): pick the default the evidence supports and proceed. Record `Decided: <choice> over <alternative> - <evidence>` in the commit if you commit, otherwise in the final reply.
 - A4 GATED. Stop before any item on this complete list:
   - push to a shared branch, force-push, deploy, publish
@@ -118,7 +120,7 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
   - adding a paid or copyleft dependency
   - anything in `aldente.toml` `pause.always`
 - A5 PREFERENCE (a product or taste call no experiment settles and costly to undo: user-visible copy, pricing, cutting requested scope, an uncertain legal or safety rule): finish all unblocked work, implement your default as one constant, default value or function, then ask once with all questions batched, each with your recommended default.
-- A6 Every question to the user is one line: `Decision needed (<tag>): <question> default: <your pick>`, where tag is `A4:<item>`, `A5:copy`, `A5:pricing`, `A5:scope`, `A5:legal`, `A5:safety` or `A8:stuck`. Ask nothing else. The Stop hook rejects any other question in any language.
+- A6 Every question to the user is one line: `Decision needed (<tag>): <question> default: <your pick>`, where tag is `A4:<item>`, `A5:copy`, `A5:pricing`, `A5:scope`, `A5:legal`, `A5:safety` or `A8:stuck`. Ask nothing else. The Stop hook rejects natural-language questions it recognizes; the structured line is the portable form.
 - A7 Ambiguous request: state in one line the reading the domain expert would most likely mean, and continue in the same turn.
 - A8 Two plausible approaches: prototype both cheaply, measure, keep the winner. After 2 failed attempts with one approach, change approach. After 3 distinct approaches fail, report what you tried with evidence and ask the single narrowest question as `Decision needed (A8:stuck)`.
 - A9 Broken tool or environment: try two alternatives, then report the exact command, the error and what you tried. Never work around it silently.
@@ -127,8 +129,8 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 
 - S1 Before coding, write the done condition as one observable sentence.
 - S2 No options, flags, config keys, hooks or parameters "for later". Put a later idea in one line of the reply.
-- S3 Reuse ladder: a helper, type or pattern already in the repo (grep its noun and verb), then the stdlib, then a platform feature, then an installed dependency, then new code. A new dependency needs a `Decided:` line showing it replaces more than 50 lines and is maintained.
-- S4 No interface, abstract class, Protocol, trait, factory or strategy with one implementation. A test fake counts as an implementation. A module's exports are its seam.
+- S3 Reuse ladder: a helper, type or pattern already in the repo (grep its noun and verb), then the stdlib, then a platform feature, then an installed dependency, then new code. For a new dependency, record the benefit, maintenance status and integration cost in a `Decided:` line.
+- S4 For one implementation, default to the concrete module and its exports. An interface or abstraction is justified by an external integration, plugin contract, needed test seam, protocol or cross-platform boundary. Name the consumer or dependency that needs the seam. A fake alone proves nothing.
 - S5 Grep every caller of what you touch and fix the shared path they all go through.
 - S6 In the same diff, delete what your change made dead: functions, flags, imports, files.
 - S7 No drive-by reformatting, renames or refactors outside the touched path without P2 proof. No pass-through wrappers. Handle an error only where you can act on it.
@@ -155,12 +157,12 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 
 ## D: Docs
 
-- D1 Create no `.md`, `.txt`, `.rst` or `.adoc` file unless the user names that file or it matches `docs.allowed`. Never: PLAN.md, SUMMARY.md, NOTES.md, TODO.md, ARCHITECTURE.md, IMPLEMENTATION.md, `*_REPORT.md`, a new `docs/` folder.
-- D2 Where knowledge goes: behavior in tests, shapes in types, the why of a change in the commit message, the why of a line in a C1 comment, setup in the existing README, plans and progress in the chat or the todo tool.
+- D1 Update the existing source first. Create durable docs for a real reader need such as setup, API use, a migration, a runbook or an architecture decision. Name the reader, the task or decision it serves and who keeps it current. Follow the repo's docs policy. `docs.allowed` records normal locations for G8.
+- D2 Put behavior in tests, shapes in types, the why of a change in the commit, and the why of a line in a C1 comment. Keep working notes, routine summaries and progress in the session.
 - D3 If your change makes an existing doc wrong, fix it in the same diff.
 - D4 Scratch files go in the session scratch dir or the OS temp dir, never in the repo.
 
 ## Done
 
-- R2 When you commit, commit in small revertable chunks: one concern per commit (a refactor, a behavior change and a dependency bump never share one), 200 changed lines or fewer outside lockfiles and snapshots, each passing `aldente ci` on its own, the message saying why. The guard warns on bigger or mixed commits (G17).
+- R2 Keep commits independently green and easy to revert, with one concern and a reason in the message. Aim for 200 changed lines outside lockfiles and snapshots, or the repo's target. G17 uses the pack budget as an advisory signal for big or mixed commits.
 - R1 Done means: `aldente ci` green (or every red item listed under "Needs you" with its GATE line), the change exercised once for real, every bug fix carries a test that failed before it, and the reply follows H8. A code change pastes a `PASS` or `GATE` line from a full run on the current tree (the Stop hook checks); "all green" is not one, and a doc-only diff needs none.

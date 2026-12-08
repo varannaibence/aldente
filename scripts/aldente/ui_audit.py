@@ -62,6 +62,8 @@ def _render_lines(s, lim, ui, allow):
     page = s["url"].rsplit("/", 1)[-1] if s["url"].startswith("file:") else s["url"]
     lines, failed, warned = [], 0, 0
     for rid, sev, fix, hits in audit(s, lim, ui.get("ignore", [])):
+        if rid.startswith("T-") and "token_coverage" not in ui:
+            sev = "warn"
         ok = f"{rid}:{s['url']}" in allow
         failed += sev == "fail" and not ok
         warned += sev == "warn" and not ok

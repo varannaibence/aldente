@@ -1,6 +1,6 @@
 ---
 name: aldente-creative
-description: Off-average creative work (names, concepts, visual direction, layouts, copy, game mechanics) started from a script-rolled random seed instead of model taste, then fitted inside whatever design system, brand, tokens or voice guide is locked. Use when a creative choice is left open, or the user calls a result generic, safe or seen before.
+description: Explore distinct names, concepts, visual directions, layouts, copy or game mechanics with a random seed, then judge the options against the brief, design system and audience. Use when a creative choice is left open, or the user calls a result generic, safe or seen before.
 ---
 
 # aldente-creative
@@ -11,16 +11,16 @@ It picks with `random.SystemRandom`, never repeats a value used in the last `len
 
 ## Rules
 
-- X1 When a creative choice is left open (a name, concept, visual direction, layout, copy line or game mechanic), write `Default: <the answer any model gives first>` under the recommendation, never as line 1 (H1). The default is not an option unless a project fact forces it, and then it is labeled "safe".
-- X2 Before seeding, list `Locked:` with a path for each item: design tokens, component library, brand or copy guide, `aldente.toml`, and every choice the user fixed in this conversation. Read the files; a lock recalled from memory is a guess. Locked items are never randomized, overridden or "refreshed".
-- X3 Run `aldente seed <visual|text|idea>` and start from its output. Pass a lock that matches a seed axis as `--keep axis=value`. Never pick axis values by judging what would be most interesting; that judgment lands in the same place for every user.
-- X4 Translate each seed value into the locked system's own vocabulary and show it as a table: seed value, then the token, scale, component or voice rule that carries it. A value the system cannot carry is listed as dropped with the reason. Never add a color, font, spacing value, component or tone the system does not define.
-- X5 Reroll at most one axis, once: `aldente seed <kind> --only <axis>` with the kept values passed as `--keep axis=value`. Only when the value contradicts a lock or the subject; name which in one line. Rerolling toward a value already preferred is choosing by taste (X3).
-- X6 Build 3 options that differ in kind: each has a different main move (structure, mechanism, reference domain, or who acts), named in one line. Two options that differ only in color, adjectives, word order or length count as one. At most one option is safe, and it is labeled.
-- X7 Never answer a cliche with its known opposite (dark for light, sparse for busy, playful for corporate). Run `aldente ui --strict <url>` on the implemented screen and pipe every option's copy through `aldente slop --strict -`; both exit 0.
-- X8 Implement the recommended option (A3) and give one sentence of reason that cites a project fact: a user, a constraint, a `file:line`, a number from the brief. List the other two in one line each. For user-visible copy add one `Decision needed (A5:copy)` line with it as the default (A6). Never ask which option the user prefers.
+- X1 Name the conventional option as a baseline. It can win on the same criteria as the other options (X8).
+- X2 Before seeding, list the applicable locks. Cite paths for design tokens, component, brand and voice guides or `aldente.toml`. Record requirements fixed in the conversation. Read the sources and keep the locks in force.
+- X3 Use `aldente seed <visual|text|idea>` to explore directions. Pass locks that match seed axes as `--keep axis=value`. A roll supplies prompts. The brief, constraints and evaluation determine the choice.
+- X4 Adapt useful seed values to existing tokens, components or voice rules. Drop a value that clashes with the brief or adds nothing. Record what influenced the options and why a conflicting value was dropped.
+- X5 If a roll gives little to work with, default to one reroll of an unhelpful axis (`aldente seed <kind> --only <axis>`) and keep the locked values. Move on once there are enough distinct options to compare.
+- X6 Develop distinct options, typically three including the baseline. Vary the structure, mechanism, reference domain or who acts. Cosmetic variants count as one.
+- X7 Run `aldente ui <url>` for an implemented screen and `aldente slop -` on copy. Fix hard failures and assess advisory findings against the project (Y2, Z1).
+- X8 Explicitly compare each option against the same brief-derived criteria: audience or task fit, locked constraints and a relevant tradeoff. Give a concrete reason for choosing or rejecting each. Implement the winner when reversible (A3), and handle costly preferences per A5 and A6.
 - X9 Before showing, run `aldente seed --moves` and compare the recommended main move with the recorded ones. Same move as a recent one: switch to a different kind of move, or keep it with one sentence on why this case needs it. After showing, run `aldente seed --record "<kind>: <main move in plain words>"`, naming the move, never the project or the user's content.
-- X10 Every option passes three checks before it is shown: it names at least one project fact (a user, a constraint, a `file:line`); it is not the X1 default; it traces to at least 2 rows of the X4 table.
+- X10 Ground the comparison in at least one explicit project fact per option. Keep a constraint-breaking option out of the recommendation and name the disqualifying constraint if it matters to the comparison.
 - X11 If the user asks for the plain, standard or expected version, or every axis is locked, skip the seed and say so in one line. Never apply this skill to identifiers, bug fixes, error messages (U4) or text whose form a standing rule fixes.
 - X12 Keep the length, format and language the user set (H2); four lines asked means four lines, and no fact is invented to look concrete. Options reshape what was asked; they never add a feature, screen, setting or input the request did not name (S2, U1). An extra idea is one line in the reply.
 
@@ -39,8 +39,7 @@ It picks with `random.SystemRandom`, never repeats a value used in the last `len
 
 Brief: home screen for a bike-share app. `brief.md:4` says 60 percent of unlocks happen on the street, one-handed.
 
-Built A: the nearest bike's code fills the screen, one display line, Unlock under the thumb, because most unlocks are one-handed on the street (`brief.md:4`) and A needs one tap.
-`Default: hero headline over a gradient, map below, three feature cards.`
+Built A: the nearest bike's code fills the screen with Unlock under the thumb.
 `Locked: src/tokens.css (4 accents, type scales compact and display), src/ui/ (Button, Card, Banner), docs/voice.md (no exclamation marks).`
 
 ```text
@@ -51,7 +50,7 @@ scale: two sizes only, 1:8
 tempo: urgent
 grain: coarse
 viewer: a cyclist at a red light
-Locked constraints (design system, brand, user's words) win. Translate each value into the project's own vocabulary.
+Use the seed to explore. Keep locked constraints and compare the options against the brief.
 ```
 
 | Seed value | Carried by |
@@ -62,12 +61,17 @@ Locked constraints (design system, brand, user's words) win. Translate each valu
 | viewer at a red light | Unlock inside the bottom 30 percent, reachable with a thumb |
 | material carbon paper | dropped: no texture token exists |
 
-Other options: B, a Banner interrupts the map with the one dock that is about to empty. C (safe), map with a list sheet.
-Checks: `aldente ui --strict http://localhost:5173/home` exits 0. `aldente seed --moves` shows no match, then `aldente seed --record "visual: one code fills the screen, action under the thumb"`.
+Compared one-handed effort and dock visibility. All three fit the token and component set.
+
+- A puts Unlock one tap away, matching the one-handed trips in `brief.md:4`. Nearby alternatives sit one level down.
+- B shows more docks on the map but the Banner's near-empty dock takes priority over the closest ride, delaying the street unlock (`brief.md:4`).
+- C (baseline) keeps the map and dock list accessible together, at the cost of opening the sheet before Unlock (`brief.md:4`).
+
+Checks: `aldente ui http://localhost:5173/home` exits 0. `aldente seed --moves` shows no match, then `aldente seed --record "visual: one code fills the screen, action under the thumb"`.
 
 ## Done when
 
-- Line 1 names the built option and its project-fact reason; the Default line, the Locked list with paths, the seed output and the translation table follow.
-- The other two options differ in main move and take one line each; no question asks the user to pick.
+- The recommendation follows an explicit comparison with genuinely different options and a baseline (X8).
+- The decision identifies the locks with paths and the seed ideas that shaped the options. Fit the comparison to the requested format (X12).
 - The work uses no token, font, component, screen or tone outside the locked system and the request.
-- `aldente ui --strict` and `aldente slop --strict` exited 0 on the shown screen and copy, and `aldente seed --record` ran for the shown main move.
+- The applicable checks in X7 ran, and the recommended move was recorded if the seed workflow was used.

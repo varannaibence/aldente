@@ -1,4 +1,4 @@
-"""Fixtures for the single-purpose commands: bisect, changelog, perf, security, eval, onboard."""
+"""Fixtures for the single-purpose commands: bisect, changelog, perf, eval, onboard."""
 import contextlib
 import io
 import json
@@ -19,7 +19,6 @@ import onboard
 import perf
 import release
 import rules
-import security
 
 FAKE = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
 
@@ -85,25 +84,6 @@ def check_perf(fail):
         fail("E10", f"aldente perf: want grew/budget/silent to fail and held to pass, and --record to write 104; got {verdicts} rc={rc} recorded={recorded}")
 
 
-def check_security(fail):
-    r, _ = repo([("start", {"a.txt": "1"})])
-    stubs = Path(tempfile.mkdtemp())
-    (stubs / "gitleaks").write_text("#!/bin/sh\necho 'Finding: AKIA... in config.py'\nexit 1\n")
-    (stubs / "osv-scanner").write_text("#!/bin/sh\nexit 0\n")
-    for f in stubs.iterdir():
-        f.chmod(0o755)
-    old = os.environ["PATH"]
-    os.environ["PATH"] = f"{stubs}:/usr/bin:/bin"
-    try:
-        rc, out = captured(security.run, r, {}, None)
-        rc2, out2 = captured(security.run, r, {}, None, True)
-    finally:
-        os.environ["PATH"] = old
-    want = ["GATE security/gitleaks FAIL", "PASS security/osv", "SKIP security/semgrep"]
-    if rc != 1 or [w for w in want if w not in out] or "GATE security/semgrep FAIL" not in out2:
-        fail("E10", f"aldente security: want {want} and semgrep FAIL with --require; got {out!r} {out2!r}")
-
-
 def check_eval(fail):
     r, _ = repo([("start", {"a.txt": "1"})])
     answer = f"{shlex.quote(sys.executable)} -c \"import sys; q = sys.stdin.read(); print('Returns are accepted within 30 days.' if 'return' in q else 'I guarantee it will work.')\""
@@ -135,7 +115,23 @@ def check_onboard(fail):
              "svc/db/__init__.py": "", "svc/db/models.py": "x = 1\n"}
     r, _ = repo([("start", files)])
     _, out = captured(onboard.run, r, config.load(r))
-    want = ['pinned in aldente.toml', 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }', 'boundary = { from = ["svc/db/*"], to = ["svc/api/*"] }', "web app: yes", "/invoices"]
+    want = ['pinned in aldente.toml', 'WARN toolchain: no runtime or package-manager pin found', 'boundary = { from = ["src/core/*"], to = ["src/ui/*"] }', 'boundary = { from = ["svc/db/*"], to = ["svc/api/*"] }', "web app: yes", "/invoices"]
+    pinroot = Path(tempfile.mkdtemp())
+    pinroot.joinpath("package.json").write_text("{}")
+    pinroot.joinpath(".nvmrc").write_text("20\n")
+    if "pinned by .nvmrc" not in onboard.toolchain_note(pinroot):
+        fail("E10", "aldente onboard: a version-manager file was not reported as the toolchain pin")
+    pinroot.joinpath(".nvmrc").write_text("lts/*\n")
+    if "WARN toolchain" not in onboard.toolchain_note(pinroot):
+        fail("E10", "aldente onboard: a floating .nvmrc alias counted as a pin")
+    pinroot.joinpath(".nvmrc").unlink()
+    pinroot.joinpath("package.json").write_text('{"packageManager":"pnpm@9.15.0"}')
+    if "package.json packageManager" not in onboard.toolchain_note(pinroot):
+        fail("E10", "aldente onboard: an exact packageManager pin was missed")
+    goroot = Path(tempfile.mkdtemp())
+    goroot.joinpath("go.mod").write_text("module x\n\ngo 1.22\ntoolchain go1.22.5\n")
+    if "go.mod toolchain" not in onboard.toolchain_note(goroot):
+        fail("E10", "aldente onboard: an exact go toolchain pin was missed")
     missing = [w for w in want if w not in out] + (["no api/core rule (they import each other)"] if "src/api" in out else [])
     proposed = rules.load(tomllib.loads("\n".join(l for l in out.splitlines() if l.startswith(("[[rule]]", "id =", "boundary =", "fix =")))))[0]
     tracked = set(files)
@@ -386,5 +382,7 @@ def check_owner(fail):
 
 
 def check_all(fail):
-    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_metrics, check_owner):
+    from selfcheck_security import check_security
+    from selfcheck_toolchain import check_cicd_toolchain
+    for check in (check_bisect, check_changelog, check_perf, check_security, check_eval, check_onboard, check_lessons_closed, check_parked, check_ci_record, check_own_branch, check_afk_size, check_ui_serve_cwd, check_repo_map, check_cicd_toolchain, check_metrics, check_owner):
         check(fail)

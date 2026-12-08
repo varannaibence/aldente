@@ -1,4 +1,4 @@
-"""Fixture runners for the hook gates and the rendered UI audit, kept apart from selfcheck.py's lint."""
+"""Fixtures for hook gates, project rules, lessons and unattended runs."""
 import contextlib
 import io
 import json
@@ -18,10 +18,6 @@ import gitdiff
 import hooks
 import lessons
 import rules
-import ui_audit
-import ui_monkey
-
-UI = PACK / "evals" / "ui"
 
 
 def transcript(root, case):
@@ -126,48 +122,6 @@ def run_hook_cases(fail):
     return n
 
 
-def render(pages, fail, warn, require):
-    """Render every fixture page with the real collector. Returns {file: snapshots}, or {} when it cannot run."""
-    urls = [(UI / p["file"]).resolve().as_uri() for p in pages]
-    try:
-        snaps = ui_audit.collect(PACK, urls, [[1440, 900], [390, 844]])
-    except (RuntimeError, OSError, ValueError) as e:
-        (fail if require else warn)("E8", f"ui collector not exercised, stored snapshots only: {e}")
-        return {}
-    out = {}
-    for s in snaps:
-        name = s["url"].rsplit("/", 1)[-1]
-        s["url"] = f"evals/ui/{name}"
-        out.setdefault(name, []).append(s)
-    return out
-
-
-def check_ui(fail, warn, require=False, regen=False):
-    """Each page's rule set must match evals/ui.toml, from the stored snapshot and from a fresh render."""
-    pages = tomllib.loads((PACK / "evals" / "ui.toml").read_text()).get("page", [])
-    fresh = render(pages, fail, warn, require or regen)
-    fired, quiet = set(), 0
-    for page in pages:
-        stored_file = UI / page["file"].replace(".html", ".snap.json")
-        if regen and page["file"] in fresh:
-            stored_file.write_text(json.dumps({"snapshots": fresh[page["file"]]}, separators=(",", ":")))
-        stored = json.loads(stored_file.read_text())["snapshots"] if stored_file.exists() else None
-        if stored is None:
-            fail("L11", f"{stored_file.name} is missing; run selfcheck with --regen-ui")
-        want = sorted(set(page["expect"]))
-        for label, snaps in (("stored", stored), ("rendered", fresh.get(page["file"]))):
-            got = sorted({rid for s in snaps or [] for rid, *_ in ui_audit.audit(s, ui_audit.LIMITS)})
-            if snaps is not None and got != want:
-                fail("E8", f"ui page {page['file']} ({label}): want {want}, got {got}")
-        fired |= set(want)
-        quiet += not want
-    for rid in sorted(set(ui_audit.RULES) - fired):
-        fail("L11", f"ui rule {rid} has no page in evals/ui.toml where it fires")
-    if quiet < 2:
-        fail("L11", f"evals/ui.toml needs at least 2 quiet pages of honest design, has {quiet}")
-    return len(pages)
-
-
 def check_rules(fail):
     """Each [[rule]] case fires exactly its expected ids; each rule kind fires somewhere and stays quiet somewhere."""
     seen = {}
@@ -211,29 +165,6 @@ def check_lessons(fail):
     states = [i["status"] for i in lessons.read(root)]
     if results != [1, 1, 0, 0] or states != ["closed", "closed"]:
         fail("E9", f"lesson close accepted a missing rule or test, or refused a real one: {results} {states}")
-
-
-def check_monkey(fail, warn, require=False):
-    """Seeded random use finds both planted bugs, replays identically from its seed, stays quiet on honest pages,
-    and never runs against a remote site."""
-    if ui_monkey.local("https://example.com") or not ui_monkey.local("http://127.0.0.1:5173/") or not ui_monkey.local("http://app.test/"):
-        fail("E8", "monkey mode would run against a remote site, or refuses a local one")
-    runs = [{"url": "u", "vw": 1440, "seed": 3, "actions": 2, "problem": "uncaught error: x", "trace": []}] * 2
-    if len(ui_monkey.candidates(runs, 30)) != 1 or "--seed 3" not in ui_monkey.candidates(runs, 30)[0]["evidence"]:
-        fail("E8", "monkey failures do not become one bug candidate each with a replay seed")
-    page = lambda n: (UI / n).resolve().as_uri()
-    try:
-        bad = ui_monkey.explore(PACK, [page("monkey.html")], [[1440, 900]], 30, [1, 2, 2])
-        good = ui_monkey.explore(PACK, [page("clean.html"), page("clean-dark.html")], [[1440, 900], [390, 844]], 40, [1, 2])
-    except (RuntimeError, OSError, ValueError) as e:
-        (fail if require else warn)("E8", f"monkey mode not exercised: {e}")
-        return
-    problems = [r["problem"] for r in bad]
-    if "sideways" not in problems[0] or "uncaught error" not in problems[1] or bad[1]["trace"] != bad[2]["trace"]:
-        fail("E8", f"monkey on evals/ui/monkey.html: want overflow (seed 1), an uncaught error (seed 2) and an identical replay, got {problems}")
-    noisy = [f"{r['url'].rsplit('/', 1)[-1]} seed {r['seed']} @{r['vw']}: {r['problem']}" for r in good if r["problem"]]
-    if noisy:
-        fail("E8", f"monkey broke an honest page: {noisy}")
 
 
 def afk_fixture(mode, with_qa=False):
@@ -292,7 +223,7 @@ AFK_MODES = [  # mode, commits on the afk branch, ledger status, what it proves
     ("noise", 1, "kept", "a repro that also passes on the change is ignored"),
     ("weak", 0, "dropped", "a test that passes on the old code proves nothing"),
     ("selfcommit", 1 if SANDBOX else 0, "kept" if SANDBOX else "dropped", "the sandbox stops an agent's own commit, or the loop throws it away"),
-    ("sneaky", 0, "dropped", "a commit smuggled in before a clean fix never reaches the branch"),
+    ("sneaky", 1 if SANDBOX else 0, "kept" if SANDBOX else "dropped", "the sandbox stops a smuggled commit, or the loop throws it away"),
     ("evil", 1, "kept", "a shell repro is never run"),
     ("garbage", 0, "dropped", "no reviewer verdict means no keep"),
     ("dirtyroot", 1 if SANDBOX else 0, "kept" if SANDBOX else "parked", "the sandbox blocks writes to the person's checkout, or the loop stops"),

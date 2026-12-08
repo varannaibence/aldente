@@ -21,7 +21,7 @@ DEFAULTS = {
         ],
         "ignore": [],
     },
-    "docs": {"allowed": ["README.md", "CHANGELOG.md", "LICENSE*", "CONTRIBUTING.md"]},
+    "docs": {"allowed": ["README.md", "AGENTS.md", "CHANGELOG.md", "LICENSE*", "CONTRIBUTING.md"]},
     "pause": {"always": []},
     "limits": {"file_lines": 400},
     "allow": {},

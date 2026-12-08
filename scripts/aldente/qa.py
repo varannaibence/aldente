@@ -211,7 +211,7 @@ def new(root, cfg, title):
         print(f"{f} exists; edit it")
         return 1
     f.write_text(TEMPLATE.replace("{title}", title.replace('"', "'")))
-    print(f"wrote {f}\nEdit it in your own editor. Agents cannot read this folder, and the afk builder never sees it.")
+    print(f"wrote {f}\nEdit it in your own editor. Builders, scouts and reviewers never receive it; the QA agent receives the scenario text when it runs.")
     return 0
 
 

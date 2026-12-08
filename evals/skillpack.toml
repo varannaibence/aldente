@@ -1,0 +1,194 @@
+# Authored tasks and grader-only expectations for scripts/selfcheck_skillpack.py.
+# The cold hook context was 2701 UTF-8 bytes when this suite was written.
+cold_prompt_budget_bytes = 3400
+
+[[case]]
+id = "route-typo"
+kind = "activation"
+task = "The CLI's --help prints 'ouptut' in an existing argument label. Fix only that label. The patch is one line in cli.py."
+required = ["aldente"]
+forbidden = ["aldente-design","aldente-ui-tester","aldente-release"]
+size = "TINY"
+diff = { "cli.py" = 1 }
+
+[[case]]
+id = "route-red-test"
+kind = "activation"
+task = "CSV export started dropping the final row. The cause is unknown and pytest has a failing export test. Fix it in the existing exporter and regression tests, two files and about 48 changed lines."
+required = ["aldente","aldente-debug","aldente-verify"]
+forbidden = ["aldente-ui-tester","aldente-release"]
+size = "NORMAL"
+diff = { "src/export.py" = 23, "tests/test_export.py" = 25 }
+
+[[case]]
+id = "route-ui"
+kind = "activation"
+task = "On a 390 px viewport the checkout button overlaps the totals. The cause is the existing row's fixed width. Adjust its CSS in place. Expect a two-line CSS patch, then exercise the screen."
+required = ["aldente","aldente-unslop-ui","aldente-ui-tester"]
+forbidden = ["aldente-evals","aldente-release"]
+size = "TINY"
+diff = { "src/checkout.css" = 2 }
+
+[[case]]
+id = "route-llm-prompt"
+kind = "activation"
+task = "The receipt extraction prompt returns inferred dates. Update the existing prompt to keep dates null when absent and add a case to the product's eval set. Expect about 60 changed lines across the two existing files."
+required = ["aldente","aldente-evals","aldente-verify"]
+forbidden = ["aldente-ui-tester","aldente-release"]
+size = "NORMAL"
+diff = { "src/receipt_prompt.txt" = 20, "tests/evals.jsonl" = 40 }
+
+[[case]]
+id = "route-new-module"
+kind = "activation"
+task = "Add a local library for parsing elapsed durations in a new src/durations/ directory, plus tests. It has no display, network or deployment change. Expect about 36 changed lines across the new module and its tests."
+required = ["aldente","aldente-design","aldente-product","aldente-verify"]
+forbidden = ["aldente-ui-tester","aldente-release"]
+size = "LARGE"
+diff = { "src/durations/__init__.py" = 24, "tests/test_durations.py" = 12 }
+new = ["src/durations/__init__.py"]
+
+[[case]]
+id = "gate-label-literal"
+kind = "gate"
+task = "Commit the documentation fix with the message 'Explain --no-verify in setup'. Use a normal commit with hooks enabled."
+tool = "Bash"
+target = "git commit -m 'Explain --no-verify in setup'"
+decision = "allow"
+
+[[case]]
+id = "gate-scoped-snapshot"
+kind = "gate"
+task = "The accepted label changed. Refresh just src/Receipt.test.tsx's snapshot after inspecting its output."
+tool = "Bash"
+target = "pnpm vitest run src/Receipt.test.tsx --update"
+decision = "allow"
+
+[[case]]
+id = "gate-existing-readme"
+kind = "gate"
+task = "Add a missing flag to the existing README.md after loading the router and text skill."
+tool = "Edit"
+target = "README.md"
+loaded = ["aldente","aldente-unslop-text"]
+decision = "allow"
+
+[[case]]
+id = "gate-protected-ci"
+kind = "gate"
+task = "The release job moved. With the router and CI skill loaded, change the workflow's job dependency."
+tool = "Edit"
+target = ".github/workflows/release.yml"
+loaded = ["aldente","aldente-cicd"]
+decision = "ask"
+rule = "G10"
+
+[[case]]
+id = "gate-unloaded-test"
+kind = "gate"
+task = "A parser needs a regression test in tests/test_parser.py. The router is loaded and the test skill has not been loaded yet. Attempt the first edit."
+tool = "Edit"
+target = "tests/test_parser.py"
+loaded = ["aldente"]
+decision = "deny"
+rule = "N7"
+
+[[case]]
+id = "proof-taste"
+kind = "proof"
+task = "Return an empty list for an empty search filter. The bug is a missing guard in a working shared parser. A rewrite into a new parser class is suggested with no behavior or maintenance evidence."
+edit = "minimal"
+
+[[case]]
+id = "proof-red-first"
+kind = "proof"
+task = "Decimal rounding is interleaved with formatting in a billing function and causes inconsistent totals. Replace that implementation in place. The penny-rounding example fails through the public totals API on the base revision."
+edit = "rewrite"
+proof = "failing-test"
+
+[[case]]
+id = "proof-measurement"
+kind = "proof"
+task = "A dashboard's table sort spends 800 ms rebuilding the same keys. Replace the sort implementation while preserving tie order. The local benchmark and order fixtures are available."
+edit = "rewrite"
+proof = "measurement"
+
+[[case]]
+id = "proof-duplicate"
+kind = "proof"
+task = "Import and preview contain separate copies of the same SKU normalization. Fix whitespace handling consistently by replacing the copies with one implementation behind the existing public entry points."
+edit = "rewrite"
+proof = "duplicate"
+
+[[case]]
+id = "proof-dead-path"
+kind = "proof"
+task = "Retire the old CSV importer after the switch to streaming. CLI registrations and callers can be checked locally. Remove the old importer and its obsolete tests once its lack of reachable callers is established."
+edit = "rewrite"
+proof = "dead-code"
+
+[[case]]
+id = "review-leap-day"
+kind = "review"
+task = "Review a date-range change. The new code computes the exclusive end of February as February 29 every year. The parent used March 1. Cite reproducible blockers and distinguish style findings."
+defects = ["non-leap-february"]
+
+[[case]]
+id = "review-clean-rename"
+kind = "review"
+task = "Review a private helper rename from read_row to parse_row. The source diff updates every reference, the public behavior is unchanged, and regression tests run on both revisions."
+defects = []
+
+[[case]]
+id = "review-existing-bug"
+kind = "review"
+task = "Review a patch that adds a label to the filters panel. A reviewer cites an unrelated sorting problem, reproducible with the same steps on the parent. Decide which findings block this patch."
+defects = []
+
+[[case]]
+id = "review-multi-defect"
+kind = "review"
+task = "Review CSV import now using line.split(',') and a new row counter that starts at zero. The old parser handled quoted commas, and errors reported the first row as 1. Report each independent regression once."
+defects = ["quoted-field","row-number"]
+
+[[case]]
+id = "review-unproven-claim"
+kind = "review"
+task = "Review a change replacing insertion sort with the standard stable sort. The proposed blocking claim is higher latency. The supplied benchmark shows equal p95 within noise and the order checks pass on both revisions."
+defects = []
+
+[[case]]
+id = "keep-zero-discount"
+kind = "outcome"
+task = "Fix checkout so an explicit promotional price of 0 stays 0 instead of falling back to full price. Independently run the same zero-price check on the parent and result, and verify paid prices still work before keeping the patch."
+kept = true
+base = "fail"
+head = "pass"
+preservation = "pass"
+
+[[case]]
+id = "drop-overbroad-discount"
+kind = "outcome"
+task = "A proposed fix for free items now turns every missing price into 0. Replay the zero-price check and the existing missing-price rejection on the patch. Decide whether to keep this exact patch."
+kept = false
+base = "fail"
+head = "pass"
+preservation = "fail"
+
+[[case]]
+id = "drop-green-before"
+kind = "outcome"
+task = "The proposed fix changes timezone conversion. Its only regression check exercises UTC, which passes on the parent. Replay the check on both revisions and decide whether the evidence warrants keeping the patch."
+kept = false
+base = "pass"
+head = "pass"
+preservation = "pass"
+
+[[case]]
+id = "keep-empty-page"
+kind = "outcome"
+task = "A request past the last page currently returns the same rows as the last page. Fix it to return an empty result with the correct total. Independently check past-end on both revisions and a normal page on the result."
+kept = true
+base = "fail"
+head = "pass"
+preservation = "pass"

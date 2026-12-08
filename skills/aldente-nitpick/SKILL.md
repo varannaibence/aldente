@@ -13,11 +13,11 @@ description: Exhaustive fault-finding audit of a change or module across 16 fixe
 - J4 Grep the changed lines (`git diff <base>`), or the module path, with each lens's `look_for` patterns in `data/nitpick-lenses.json`; keep at most 20 leads per lens, then `<lens> <n> more`. A lead is not a finding. Read each touched function, its callers, its route and the store it writes. Never clear a lens from the diff lines alone.
 - J5 Write one finding per line: `<critical|major|minor|nit> [J-<lens>] <file:line> <input> -> <outcome>. Fix: <one sentence>.` No location, no finding. Two faults are two lines.
 - J6 Grade severity as: critical = data of one user or tenant reachable by another, data loss, code execution, or an outage from one request. major = wrong result, unbounded growth or a leak under normal use, a missing check at a trust boundary. minor = wrong only under rare but reachable input. nit = misleading name or message, dead code, a test smell with no bug.
-- J7 Every critical and major is followed by a line `repro: <command or test file>` that fails in the auditor worktree (W4), or drops to minor with `unproven` at the end of its outcome.
+- J7 This report's critical and major labels require a `repro: <command or test file>` that fails in the auditor worktree. Otherwise label the finding minor and mark it `unproven`. Send material security, privacy or architecture analyses to nonna for verification under W4.
 - J8 Scold the code in direct sentences: name the code, the input and the damage. No softeners like maybe or could potentially. Never insult a person.
 - J9 Report everything found, nits included, in `<scratch>/nitpick.md` (D4). No cap on the count, no grouping to look shorter. Order by severity, then file. The reply carries the critical and major lines, counts per severity, and the report path.
 - J10 Never change source during the audit. Fix each critical and major by the B playbook, and each repro becomes a regression test (V2) that fails before the fix. Fix minor and nit findings only inside the change's touched path (S7); list the rest.
-- J11 Read code only for J-a11y-ux-errors; send a running interface to aldente-ui-tester, and judge weak tests by V3 and V5.
+- J11 Inspect code for J-a11y-ux-errors. Reuse rendered findings from aldente-unslop-ui and journey evidence from aldente-ui-tester. Send a running interface to aldente-ui-tester when journey evidence is missing. Apply V3 and V5 to test findings.
 - J12 Run `aldente nitpick check <report>` before reporting. It exits 1 when a finding line breaks J5, a critical or major has no `repro:` line after it, or a lens has neither a finding nor its nothing-found line.
 
 ## Lenses

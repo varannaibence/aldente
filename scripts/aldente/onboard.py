@@ -65,6 +65,61 @@ def routes(root, files):
     return sorted(found)[:10]
 
 
+TOOLCHAIN_FILES = (".tool-versions", "mise.toml", ".nvmrc", ".python-version", ".ruby-version", "rust-toolchain.toml", "devbox.json", "flake.nix")
+ECOSYSTEM_FILES = ("package.json", "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle")
+NUMERIC_VERSION = re.compile(r"^v?\d+(?:\.\d+){0,2}(?:[+-][\w.]+)?$")
+
+
+def pinned_file(root, name):
+    path = root / name
+    if not path.exists():
+        return False
+    if name in ("mise.toml", "devbox.json", "flake.nix"):
+        return True
+    text = path.read_text(errors="ignore").strip()
+    if name == ".tool-versions":
+        versions = (line.split("#", 1)[0].split() for line in text.splitlines())
+        return any(len(parts) == 2 and NUMERIC_VERSION.fullmatch(parts[1]) for parts in versions)
+    if name == "rust-toolchain.toml":
+        m = re.search(r'^[ \t]*channel[ \t]*=[ \t]*["\']([^"\']+)', text, re.M)
+        return bool(m and NUMERIC_VERSION.match(m.group(1)))
+    if name == ".python-version":
+        first = next((line.strip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")), "")
+        return bool(NUMERIC_VERSION.fullmatch(first))
+    first = text.splitlines()[0].strip() if text else ""
+    return bool(NUMERIC_VERSION.match(first))
+
+
+_GO_DECIMAL = r"(?:0|[1-9][0-9]*)"
+GO_TOOLCHAIN = re.compile(rf"^[ \t]*toolchain[ \t]+go1\.{_GO_DECIMAL}(?:\.{_GO_DECIMAL}|[a-z]+(?:{_GO_DECIMAL})?)[ \t]*(?://[^\r\n]*)?\r?$", re.M)
+
+
+def manifest_pins(root):
+    out = []
+    try:
+        package = json.loads((root / "package.json").read_text()) if (root / "package.json").exists() else {}
+    except (OSError, json.JSONDecodeError):
+        package = {}
+    if re.search(r"@\d+\.\d+\.\d+(?:\+|$)", str(package.get("packageManager") or "")):
+        out.append("package.json packageManager")
+    try:
+        go = (root / "go.mod").read_text(errors="ignore") if (root / "go.mod").exists() else ""
+    except OSError:
+        go = ""
+    if GO_TOOLCHAIN.search(go):
+        out.append("go.mod toolchain")
+    return out
+
+
+def toolchain_note(root):
+    found = [name for name in TOOLCHAIN_FILES if pinned_file(root, name)] + manifest_pins(root)
+    if found:
+        return "toolchain: pinned by " + ", ".join(found) + "; use the same runtime locally and in CI"
+    if any((root / name).exists() for name in ECOSYSTEM_FILES):
+        return "WARN toolchain: no runtime or package-manager pin found; add one of " + ", ".join(TOOLCHAIN_FILES[:6]) + " and use it locally and in CI"
+    return "toolchain: no ecosystem manifest found"
+
+
 def commands(root, cfg):
     pinned = cfg.get("_found") and not cfg.get("_inferred") and cfg.get("commands")
     cmds = cfg["commands"] if pinned else infer_commands(root)
@@ -154,6 +209,7 @@ def run(root, cfg):
     root = Path(root)
     files = [p for p in gitdiff.git(root, "ls-files").splitlines() if p.endswith(CODE)]
     print(commands(root, cfg))
+    print(toolchain_note(root))
     print("boundaries the code already keeps (paste the ones you agree with into aldente.toml):")
     for a, b, n in boundaries(root, files):
         print(rule_text(a, b, n, files))
