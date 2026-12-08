@@ -8,7 +8,7 @@ function hasClippedBackground(e, elements) {
   return false;
 }
 
-function markText({ i, marker, width, height }) {
+function glyphBoxes({ i, width, height }) {
   const el = window.__aldente.node(i);
   if (!el?.isConnected) return null;
   const range = document.createRange();
@@ -25,10 +25,11 @@ function markText({ i, marker, width, height }) {
       if (right > left && bottom > top) rects.push({ left, top, right, bottom });
     }
   }
-  if (!rects.length) return null;
-  const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
-  const w = Math.max(...rects.map((r) => r.right)) - x, h = Math.max(...rects.map((r) => r.bottom)) - y;
-  if (w * h > 4_000_000) return null;
+  return rects;
+}
+
+function markText({ i, marker }) {
+  const el = window.__aldente.node(i);
   let opacity = 1;
   for (let node = el; node; node = node.parentElement) {
     const style = getComputedStyle(node);
@@ -36,7 +37,7 @@ function markText({ i, marker, width, height }) {
     if (style.backgroundClip === "text") node.setAttribute(marker, "clip");
   }
   el.setAttribute(marker, `${el.getAttribute(marker) ?? ""} text`);
-  return { clip: { x, y, width: w, height: h }, rects, opacity };
+  return opacity;
 }
 
 async function lowestInk({ images, clip, rects, opacity }) {
@@ -97,9 +98,11 @@ function overrideInk({ marker, fill }) {
   };
 }
 
-async function capture(page, shot, marker, fill) {
+async function capture(page, shot, marker, fill, layout) {
   const restore = fill && await page.evaluateHandle(overrideInk, { marker, fill });
   try {
+    // Masks are compared pixel by pixel, so an override that moves the glyphs invalidates them.
+    if (JSON.stringify(await page.evaluate(glyphBoxes, layout.args)) !== layout.boxes) return null;
     return (await page.screenshot(shot)).toString("base64");
   } finally {
     if (restore) {
@@ -111,13 +114,21 @@ async function capture(page, shot, marker, fill) {
 
 async function measure(page, e, snap) {
   const marker = `data-aldente-${randomUUID()}`;
-  const crop = await page.evaluate(markText, { i: e.i, marker, width: snap.sw, height: snap.dh });
-  if (!crop) return { ink: null };
+  const args = { i: e.i, width: snap.sw, height: snap.dh };
+  const rects = await page.evaluate(glyphBoxes, args);
+  if (!rects?.length) return { ink: null };
+  const x = Math.min(...rects.map((r) => r.left)), y = Math.min(...rects.map((r) => r.top));
+  const clip = { x, y, width: Math.max(...rects.map((r) => r.right)) - x, height: Math.max(...rects.map((r) => r.bottom)) - y };
+  if (clip.width * clip.height > 4_000_000) return { ink: null, ink_error: "text area too large to sample" };
+  const opacity = await page.evaluate(markText, { i: e.i, marker });
   try {
-    const shot = { fullPage: true, clip: crop.clip, scale: "css" };
+    const shot = { fullPage: true, clip, scale: "css" };
+    const layout = { args, boxes: JSON.stringify(rects) };
     const images = [];
-    for (const fill of ["", "black", "white", "transparent"]) images.push(await capture(page, shot, marker, fill));
-    return await page.evaluate(lowestInk, { ...crop, images });
+    for (const fill of ["", "black", "white", "transparent"]) images.push(await capture(page, shot, marker, fill, layout));
+    if (images.includes(null)) return { ink: null, ink_error: "text moved while its ink was sampled" };
+    const sample = await page.evaluate(lowestInk, { clip, rects, opacity, images });
+    return sample.ink ? sample : { ink: null, ink_error: "no fully covered glyph pixels to sample" };
   } finally {
     await page.evaluate((attr) => document.querySelectorAll(`[${attr}]`).forEach((node) => node.removeAttribute(attr)), marker);
   }
