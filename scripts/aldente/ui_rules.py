@@ -95,11 +95,13 @@ def large(e):
 def contrast(pg):
     out = []
     for e in pg.text:
+        if not e.get("ebg") or any(a["inter"] and a.get("disabled") for a in pg.ancestors(e)):
+            continue
         if e.get("ink_error"):
             out.append((e, f"contrast not measured: {e['ink_error']} on '{e['text'][:30]}'"))
             continue
         ink = e.get("ink", e.get("fill", e["c"]))
-        if not e.get("ebg") or not ink or any(a["inter"] and a.get("disabled") for a in pg.ancestors(e)):
+        if not ink:
             continue
         need = pg.lim["contrast_large"] if large(e) else pg.lim["contrast"]
         colors = ink if isinstance(ink[0], list) else [ink]

@@ -200,6 +200,7 @@ def lint():
     lint_citations(skills, defined, cited)
     lint_routing(skills)
     lint_files()
+    selfcheck_skillpack.check_readme(fail)
     return skills
 
 
@@ -298,6 +299,8 @@ def check_quality():
             fail("E7", f"quality metrics '{c['name']}': want {c['expect']}, got {got}")
     for key in ("ratchet", "overload"):
         ratchet_case(key, cases[key])
+    import selfcheck_agents
+    selfcheck_agents.check_generated_header(fail)
 
 
 def ratchet_case(key, case):
