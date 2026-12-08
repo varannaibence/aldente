@@ -34,9 +34,12 @@ function markText({ i, marker }) {
   for (let node = el; node; node = node.parentElement) {
     const style = getComputedStyle(node);
     opacity *= Number(style.opacity);
-    if (style.backgroundClip === "text") node.setAttribute(marker, "clip");
+    const roles = [];
+    if (style.backgroundClip === "text") roles.push("clip");
+    if (style.filter.includes("brightness(")) roles.push("brightness");
+    if (node === el) roles.push("text");
+    if (roles.length) node.setAttribute(marker, roles.join(" "));
   }
-  el.setAttribute(marker, `${el.getAttribute(marker) ?? ""} text`);
   return opacity;
 }
 
@@ -76,7 +79,8 @@ async function lowestInk({ images, clip, rects, opacity }) {
 
 function overrideInk({ marker, fill }) {
   const hidden = fill === "transparent";
-  const selector = hidden ? `[${marker}]` : `[${marker}~="text"]`;
+  const extra = hidden ? "clip" : "brightness";
+  const selector = `[${marker}~="text"], [${marker}~="${extra}"]`;
   const saved = Array.from(document.querySelectorAll(selector), (node) => [node, node.getAttribute("style")]);
   for (const [node] of saved) {
     const roles = node.getAttribute(marker).trim().split(/\s+/);
@@ -88,6 +92,11 @@ function overrideInk({ marker, fill }) {
     if (hidden && roles.includes("clip")) {
       node.style.setProperty("background-image", "none", "important");
       node.style.setProperty("background-color", "transparent", "important");
+    }
+    if (!hidden && roles.includes("brightness")) {
+      // Keep the filter's stacking context and neutralize its color change in the masks.
+      const filter = getComputedStyle(node).filter.replace(/brightness\([\d.e+-]+%?\)/gi, "brightness(1)");
+      node.style.setProperty("filter", filter, "important");
     }
   }
   return () => {
