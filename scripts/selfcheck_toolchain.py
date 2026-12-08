@@ -115,6 +115,10 @@ def check_pip_python_pin(fail):
         (">=3.11 <3.13\n", ">=3.11 <3.13"),
         ("3.11 - 3.12\n", "3.11 - 3.12"),
         ("3.11 || 3.12\n", "3.11 || 3.12"),
+        ("3.10 || 3.12\n", "3.10 || 3.12"),
+        ("3.10 - 3.12\n", "3.10 - 3.12"),
+        ("3.10.x || 3.12.x\n", "3.10.x || 3.12.x"),
+        ("3.11.x\n", "3.11.x"),
         ("3.12|| 3.13\n", "3.12|| 3.13"),
         ("3.x 3.12.x\n", "3.x 3.12.x"),
         ("3.12.16 primary\n3.13\n", "3.12.16"),
@@ -125,6 +129,11 @@ def check_pip_python_pin(fail):
     )
     for text, version in pins:
         pin.write_text(text)
+        try:
+            cicd.template(r)
+        except SystemExit as e:
+            fail("E10", f"aldente cicd rejected Python selector {version}: {e}")
+            continue
         output.write_text("")
         result = subprocess.run(["bash", "-e", "-c", command], cwd=r, env={**os.environ, "GITHUB_OUTPUT": str(output)}, capture_output=True, text=True)
         if result.returncode or output.read_text() != f"version={version}\n":
@@ -133,7 +142,7 @@ def check_pip_python_pin(fail):
 
 def check_cicd_toolchain(fail):
     r = python_project()
-    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.10\n3.12\n", "\ufeff# rationale\n3.10\n"):
+    for text in ("3.10\n", "# rationale\n\n3.10\n", "3.10\n3.12\n", "\ufeff# rationale\n3.10\n", "3.10.16 primary\n", "v3.10\n", "3.10/envs/project\n", "3.10.x\n", "3.10.*\n"):
         (r / ".python-version").write_text(text)
         try:
             cicd.setup_steps(r)

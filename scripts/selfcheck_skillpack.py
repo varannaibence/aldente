@@ -18,6 +18,18 @@ REPLAYS = PACK / "evals" / "skillpack-replay.jsonl"
 SKILLS = PACK / "skills"
 ROUTER = SKILLS / "aldente" / "SKILL.md"
 CHECK_STATES = {"pass", "fail", "error", "unrun"}
+SKILL_COUNT = re.compile(r"(?i)\b(?:\d+|sixteen|seventeen|eighteen|nineteen|twenty(?:[-\s][a-z]+)?|thirty(?:[-\s][a-z]+)?)\s+skills say what to do")
+
+
+def check_readme(fail):
+    """The README once said 16 skills while skills/ had 25 (9e6bc18). The folders are the count."""
+    readme = (PACK / "README.md").read_text()
+    names = sorted(p.parent.name for p in SKILLS.glob("*/SKILL.md"))
+    if m := SKILL_COUNT.search(readme):
+        fail("L14", f"README says '{m.group(0)}' but skills/ has {len(names)}. Delete the number; the folders are the count.")
+    rows = re.findall(r"^\| `([a-z][a-z0-9-]*)` \|", readme, re.M)
+    if sorted(rows) != names or len(rows) != len(set(rows)):
+        fail("L14", f"README skill table {rows} does not list skills/ {names} once each.")
 
 
 def evidence(condition, message):

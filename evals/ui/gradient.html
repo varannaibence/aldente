@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Gradient contrast fixtures</title>
+<style>
+body { margin: 24px; background: #fff; color: #14251e; font: 20px/1.5 Georgia, serif; }
+h1, h2 { font-size: 28px; text-align: left; }
+.gradient { background: linear-gradient(90deg, #eee, #ddd); background-clip: text; color: transparent; }
+.readable { background-image: linear-gradient(90deg, #14251e, #254c36); }
+.fill { color: #14251e; -webkit-text-fill-color: transparent; }
+.backed { background-color: #14251e; background-image: linear-gradient(90deg, transparent, #254c36); }
+.offset { background-image: linear-gradient(90deg, #14251e 50%, #eee 85%); }
+.solid { background: #14251e; background-clip: text; color: transparent; }
+.obscured span { background: #fff; }
+.interpolation { background-image: linear-gradient(90deg, #000, #fff); }
+.mid { background: #777; color: #fff; text-align: center; }
+.mid h2 { text-align: center; }
+.image { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%2314251e'/%3E%3C/svg%3E"); background-clip: text; color: transparent; }
+.faded { opacity: .35; }
+.faded-panel { background: #000; opacity: .35; }
+.faded-panel h2 { background-image: linear-gradient(90deg, #fff, #eee); }
+.shadowed { text-shadow: 0 0 1px #14251e, 0 0 2px #14251e; }
+.moving[style] { margin-left: 600px; }
+.darkened { filter: brightness(.5); }
+</style></head><body>
+<h1 id="pale" class="gradient">Pale gradient</h1>
+<h2 id="readable" class="gradient readable">Readable gradient</h2>
+<h2 id="fill" class="gradient fill">Transparent text fill</h2>
+<h2 id="nested" class="gradient"><span>Inherited gradient</span></h2>
+<h2 id="backed" class="gradient backed">Clipped background color</h2>
+<h2 id="offset" class="gradient offset">Dark</h2>
+<h2 id="solid" class="solid">Solid clipped background</h2>
+<h2 id="image" class="image">Dark image fill</h2>
+<h2 id="obscured" class="gradient readable obscured"><span>Invisible text</span></h2>
+<section class="mid"><h2 id="interpolation" class="gradient interpolation">Midpoint</h2></section>
+<h2 id="faded" class="gradient readable faded">Faded heading</h2>
+<section class="faded-panel"><h2 class="gradient">Faded dark panel</h2></section>
+<h2 id="important" class="gradient" style="background-image: linear-gradient(90deg, #14251e, #254c36) !important">Inline gradient</h2>
+<h2 id="important-fill" class="gradient readable" style="-webkit-text-fill-color: transparent !important">Inline text fill</h2>
+<h2 id="shadowed" class="gradient readable shadowed">Shadowed gradient</h2>
+<h2 id="moving" class="gradient moving">Moves when styled</h2>
+<h2 id="darkened" class="gradient darkened">Darkened gradient</h2>
+<button disabled><span id="disabled" class="gradient moving">Disabled option</span></button>
+</body></html>
