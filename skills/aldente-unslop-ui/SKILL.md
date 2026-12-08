@@ -1,6 +1,6 @@
 ---
 name: aldente-unslop-ui
-description: Strip AI-template tells and UX failures from rendered interfaces (eyebrow kickers, gradient text, violet palettes, glass blur, emoji icons, identical cards, low contrast, tiny targets, missing focus, clipped text, off-token values) and replace each with a choice from the product's content and tokens. Use when building or reviewing a page, section or component that looks generic or templated.
+description: Check rendered markup and CSS for accessibility, token drift and visual patterns that obscure content. Use when styling a page, section or component, or auditing its rendering.
 ---
 
 # aldente-unslop-ui
@@ -32,9 +32,9 @@ Exceptions go through the human-only `[allow]` table, keyed `<rule>:<url>`. The 
 - Y5 Keep an eyebrow kicker when it carries a fact the heading lacks, such as a date or a step count. Repeated kickers are a cue to check the hierarchy.
 - Y6 Use distinct emphasis for the main content and supporting groups. Default to left-aligned body text and lists. Match alignment and spacing to content and reading direction.
 - Y7 Prefer the project's icon set. Decorative icons use `aria-hidden="true"`. Icon-only controls need accessible names. If an icon is ambiguous, give the action a visible label.
-- Y8 Never invent proof. Stats, logos, testimonials, ratings and "trusted by" lines render from a data record with a source field (E6) or not at all.
+- Y8 Apply Z12 to claims in markup. Render stats, logos, ratings and quotes from records with a source field (E6).
 - Y9 Start with one primary action per view. Keep competing actions when the task gives them equal priority. Label actions per Z9 and tie New or Beta badges to a dated release.
-- Y10 Keep accessible names, visible focus, WCAG AA contrast and target size, and unclipped content at supported viewports (S8, U5). Use 390 px as the default narrow viewport.
+- Y10 Keep accessible names, keyboard operation, logical focus order, visible focus, WCAG AA contrast and target size, and unclipped content at supported viewports (S8, U5). Use 390 px as the default narrow viewport.
 - Y11 Before reporting, list the page's sections in the reply, each with a line on what the reader learns or does. Cut a section with no line. If 4 or more follow the landing template (hero, feature grid, logos, testimonials, pricing, closing CTA), give each its own form: a list, a table, an annotated screenshot, numbered steps (aldente-creative for a deliberate break).
 - Y12 Fix a finding at the token or component that produced it, so every screen using it is fixed. Never patch one element with a raw value: T rules flag the raw value next.
 

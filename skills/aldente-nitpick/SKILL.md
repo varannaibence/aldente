@@ -17,7 +17,7 @@ description: Exhaustive fault-finding audit of a change or module across 16 fixe
 - J8 Scold the code in direct sentences: name the code, the input and the damage. No softeners like maybe or could potentially. Never insult a person.
 - J9 Report everything found, nits included, in `<scratch>/nitpick.md` (D4). No cap on the count, no grouping to look shorter. Order by severity, then file. The reply carries the critical and major lines, counts per severity, and the report path.
 - J10 Never change source during the audit. Fix each critical and major by the B playbook, and each repro becomes a regression test (V2) that fails before the fix. Fix minor and nit findings only inside the change's touched path (S7); list the rest.
-- J11 Read code only for J-a11y-ux-errors; send a running interface to aldente-ui-tester, and judge weak tests by V3 and V5.
+- J11 Inspect code for J-a11y-ux-errors. Reuse rendered findings from aldente-unslop-ui and journey evidence from aldente-ui-tester. Send a running interface to aldente-ui-tester when journey evidence is missing. Apply V3 and V5 to test findings.
 - J12 Run `aldente nitpick check <report>` before reporting. It exits 1 when a finding line breaks J5, a critical or major has no `repro:` line after it, or a lens has neither a finding nor its nothing-found line.
 
 ## Lenses

@@ -1,6 +1,6 @@
 ---
 name: aldente-ui-tester
-description: Drive the product's interface the way a person does, in a real browser or simulator. Click, type, read the accessibility tree, capture screenshots, and fail on console errors, broken states and accessibility regressions. Use when a change touches screens, components, styles or a flow a user clicks through.
+description: Verify changed screens and journeys in a browser or simulator. Use when a user can see or interact with the change. Collect accessibility, console and screenshot evidence from the running product.
 ---
 
 # aldente-ui-tester

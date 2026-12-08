@@ -15,7 +15,7 @@ description: Module seams, data types, registries and API contracts that stay ea
 - M6 Dependencies point inward. Domain code imports no framework, database or network code; adapters import the domain. Write each such boundary as a `[[rule]]` with `boundary = { from, to }` in aldente.toml, so a crossing import fails `aldente ci` instead of a review.
 - M7 New code mirrors its nearest sibling or `design.exemplar`. Encode a new convention as a type, lint rule, `[[rule]]` ban, test or template, never as prose alone.
 - M8 Default to one concept per file and a file name matching the main export. Prefer shallow inheritance and explicit wiring. Use framework conventions when they serve a real integration.
-- M9 Expected failures return typed errors or results. Throw or panic only for bugs. Every error message says what failed, the offending value, and what to do next.
+- M9 Expected failures return typed errors or results. Throw or panic only for bugs. Say what failed and what to do next; include the offending value only when safe to disclose. U4 owns how a product shows the error.
 - M10 External API contracts are versioned and additive. Never change what an existing field means. Use stable error codes, idempotency keys on retried writes, cursor pagination, and size limits on every input.
 - M11 Use the repo's file budget (`limits.file_lines`, default 400) and function budget (`quality.func_lines`, default 60). The guard fails a new file over budget and an over-budget file that grows. Calibrate per F2.
 - M12 Check whether the seam file, types and one sibling explain how to add the next case, and whether the type checker rejects a wrong shape. If a variant touches more than 5 files, inspect which edits must travel together before proposing a rewrite (P2).

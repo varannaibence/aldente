@@ -17,35 +17,37 @@ description: Core working rules for any coding task in any language. Decide and 
 
 ## Startup
 
+- Before acting, load every skill that matches the task (N7), including skills used in later stages. Run each check or review in its assigned stage.
 - Read `aldente.toml` if it exists. If not, infer lint, typecheck and test commands from the manifests and continue. Create `aldente.toml` only when the user asks (`aldente init`).
-- Read every leaf the table below matches before the first edit.
 
 | Signal | Read |
 |---|---|
-| new module, changed exports, signature, schema or wire format | aldente-design |
-| real-world rules (money, time, health, law, logistics, games) or anything a person fills in or looks at | aldente-product |
-| writing or changing tests or hooks, any red check | aldente-verify |
-| writing, generating, reviewing or cleaning up CI/CD workflows or pipelines | aldente-cicd |
-| the change touches screens, components, styles or a flow a user clicks through | aldente-ui-tester |
-| a NORMAL or LARGE change has passed its own checks | nonna |
-| writing a chat reply, review text or final report | capisci |
-| someone asks what the codebase does, where something lives, or what state it is in | aldente-map |
-| a creative choice (name, concept, layout, copy, mechanic) is left open, or the user calls a result generic or safe | aldente-creative |
-| writing or restyling markup or styles for a page, section or component | aldente-unslop-ui |
-| writing UI strings, locale files, docs, commit messages or PR bodies | aldente-unslop-text |
-| a costly-to-undo design question has 3 or more directions, or the user asks for an arena | aldente-arena |
-| the user asks for an audit or nitpick, or a LARGE change has passed its own checks | aldente-nitpick |
-| the person says they are away, AFK, asleep, or to run on its own until a time | aldente-afk |
-| writing or refactoring functions, a quality gate in aldente ci, tech debt, or the same edit in 5 or more places | aldente-maintain |
-| the person hands over a defined feature to finish on its own, or wants features built in parallel | aldente-loop |
-| something fails, crashes or regressed and the cause is unknown | aldente-debug |
-| code calls a language model, or a prompt, model or retrieval setup changes | aldente-evals |
-| auth, permissions, payments, uploads, webhooks, user input reaching queries, or secrets | aldente-security |
-| a change can make something slower or bigger, adds a dependency, or touches a hot path | aldente-perf |
-| aldente is new to this repo, or there is no aldente.toml | aldente-onboard |
-| the person hands the whole repo over, or says to take it over or develop it as yours | aldente-own |
-| work splits into parts for several agents, or model choice and token cost matter | aldente-team |
-| a release, version bump, deploy, or schema change that ships | aldente-release |
+| Module seams, types, API contracts or data governance | aldente-design |
+| Domain rules, user decisions, UI states or product outcomes | aldente-product |
+| Tests, hooks or red checks | aldente-verify |
+| CI/CD workflows | aldente-cicd |
+| Verify a changed screen or journey in a browser or simulator | aldente-ui-tester |
+| Independent review of a checked NORMAL or LARGE change | nonna |
+| Chat, review text or final report | capisci |
+| Explain a codebase, location or current state | aldente-map |
+| An open creative choice or a generic result | aldente-creative |
+| Style or audit rendered markup and CSS | aldente-unslop-ui |
+| UI copy, locales, docs, commits or PR prose | aldente-unslop-text |
+| Requested arena or 3+ costly design alternatives | aldente-arena |
+| Requested audit or security lens for LARGE changes | aldente-nitpick |
+| Unattended work while the person is away | aldente-afk |
+| Function edits, quality gates, debt or bulk changes | aldente-maintain |
+| A defined feature to finish alone or in parallel | aldente-loop |
+| Unexplained failure or regression | aldente-debug |
+| LLM code, prompts, models or retrieval | aldente-evals |
+| Auth, permissions, payments, uploads, webhooks, input to queries or secrets | aldente-security |
+| Performance risks, dependencies or hot paths | aldente-perf |
+| New to the repo or missing aldente.toml | aldente-onboard |
+| Take ownership of the repo | aldente-own |
+| Agent staffing, cost or handoff | aldente-team |
+| Release, deploy, migration or production operations | aldente-release |
+
+For UI work, product defines decisions and states, design defines code and data contracts, unslop-ui checks rendered markup and styles, ui-tester proves journeys, and nitpick audits risk using that evidence. Run only the roles the change calls for.
 
 ## Size routing
 
@@ -79,11 +81,11 @@ Each stage is a role you play. Each gate is a command or an artifact, never your
 
 ## Guide
 
-When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command. Skills combine by stage: each row loads its skills in this order.
+When the person invokes aldente with no task, or asks what to do or how to combine the skills, read `aldente route` and `aldente afk scout`, then answer with the rows that fit this repo and one recommended next command.
 
 | Goal | Combo |
 |---|---|
-| a feature, together | F playbook: aldente-design, aldente-product, build, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
+| a feature, together | F playbook: aldente-design, aldente-product, aldente-verify, nonna; on screens add aldente-unslop-ui and aldente-ui-tester |
 | a feature, on its own | `aldente loop "<feature and what done looks like>"` (aldente-loop) |
 | several features at once | one `aldente loop` per feature in its own terminal, only for features in different modules |
 | a bug | aldente-debug (`aldente bisect`), then the B playbook |
@@ -98,12 +100,10 @@ Isolation: an afk run and every loop each get their own branch, worktree and loc
 
 ## Rule precedence
 
-- Host instructions, required approvals (A4) and hard gates come first. Preserve correctness, security, privacy, data integrity, accessibility and test integrity. Surface a conflict with these before proceeding with the affected work.
-- Explicit task requirements and choices come next. If they conflict with an enforced repo policy or contract, fix the conflict through the project's normal review process or report it. Report any configured check that still fails.
-- Repo instructions, accepted `aldente.toml` rules and established contracts guide project work. Use tests, types and measurements as evidence for those contracts and for local calibration.
-- Core and leaf skills supply defaults where the task and repo leave room. Apply the more specific leaf guidance within these layers. A rewrite still needs P2 proof. Use S4 and the M5 evidence when deciding whether to add a seam.
-- Treat taste and style findings as advice unless the project explicitly enforces the convention. Resolve a warning when it helps the task, or record the project fact or tradeoff that justifies keeping it.
-- Pack numbers are starting budgets or heuristics. Use a repo-approved setting or measured evidence for calibration. Keep configured checks running and propose policy changes separately from the change they would unblock.
+- **Hard gates.** Host instructions and required approvals (A4) come first. Preserve correctness, security, privacy, data integrity, accessibility and test integrity. Surface conflicts before proceeding with affected work.
+- **Repo policy.** Follow explicit task choices and respect enforced repo contracts and configured checks. Resolve a conflict through project review or report it. Keep checks running, report any that fail, and propose changes to policy separately. Use tests, types and measurements to establish contracts.
+- **Advisory heuristics.** Pack defaults fill gaps in the task and repo. Calibrate budgets with repo-approved settings or measurements. Prefer the more specific guidance within its layer. Rewrites still need P2 proof; use S4 and M5 for seams.
+- **Creative taste.** Palette, layout and phrasing are choices within the brief and design system. Style warnings are advice unless the repo enforces them. Explain a tradeoff that justifies keeping a warning.
 
 ## A: Autonomy
 
