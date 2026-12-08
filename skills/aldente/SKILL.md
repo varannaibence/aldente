@@ -17,8 +17,8 @@ description: Core working rules for any coding task in any language. Decide and 
 
 ## Startup
 
+- Before acting, load every skill that matches the task (N7), including skills used in later stages. Run each check or review in its assigned stage.
 - Read `aldente.toml` if it exists. If not, infer lint, typecheck and test commands from the manifests and continue. Create `aldente.toml` only when the user asks (`aldente init`).
-- Follow N7 before the first action. Run live checks and independent review in the stages below.
 
 | Signal | Read |
 |---|---|
