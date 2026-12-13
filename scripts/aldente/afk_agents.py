@@ -27,12 +27,21 @@ RUNNERS = [
     ["gradle", "test"], ["./gradlew", "test"], ["dotnet", "test"], ["bundle", "exec", "rspec"], ["rspec"], ["vendor/bin/phpunit"],
 ]
 PROBE = 'ROLE: PING\nReply with exactly this and nothing else:\n```json\n{"ok": true}\n```'
+CLAUDE = "claude -p --output-format json"
+BUILDER = f"{CLAUDE} --permission-mode acceptEdits --model sonnet --effort medium"
+FIXER = f"{CLAUDE} --permission-mode acceptEdits --model opus --effort medium --fallback-model sonnet"
+CLAUDE_READ = f"{CLAUDE} --permission-mode plan"
+CODEX_READ = "codex exec --sandbox read-only -"
 CANDIDATES = {
-    "builder": ["claude -p --permission-mode acceptEdits", "codex exec --sandbox workspace-write -"],
-    "scouts": ["claude -p --permission-mode plan", "codex exec --sandbox read-only -"],
-    "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
-    "qa": ['claude -p --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read --disallowedTools Edit Write MultiEdit NotebookEdit'],
+    "builder": [BUILDER, "codex exec --sandbox workspace-write -"],
+    "scouts": [f"{CLAUDE_READ} --model sonnet --effort medium", CODEX_READ],
+    "planner": [f"{CLAUDE_READ} --model opus --effort medium", CODEX_READ],
+    "reviewers": [CODEX_READ, 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"',
+                  f"{CLAUDE_READ} --model opus --effort high"],
+    "qa": [f'{CLAUDE} --model sonnet --effort medium --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read'
+           ' --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
+CLAUDE_COMMANDS = {FIXER} | {cmd for cmds in CANDIDATES.values() for cmd in cmds if cmd.startswith(CLAUDE)}
 
 
 def confine(read_deny=(), write_deny=(), write_allow=()):
@@ -84,7 +93,31 @@ def execute(request, usage=None):
         if p and p.poll() is None:  # interrupted: the agent must not outlive the run
             os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
+    if request.cmd in CLAUDE_COMMANDS:
+        out, rc = claude_result(out, rc, usage)
     return parse(out), "\n".join(part for part in (out, err) if part), rc
+
+
+def claude_result(out, rc, usage):
+    try:
+        result = json.loads(out)
+    except ValueError:
+        return out, rc or 1
+    if not isinstance(result, dict) or result.get("type") != "result":
+        return out, rc or 1
+    if usage:
+        tokens = result.get("usage")
+        models = result.get("modelUsage")
+        usage.write_text(json.dumps({
+            "input_tokens": tokens.get("input_tokens") if isinstance(tokens, dict) else None,
+            "output_tokens": tokens.get("output_tokens") if isinstance(tokens, dict) else None,
+            "cost_usd": result.get("total_cost_usd"),
+            "model_ids": sorted(models) if isinstance(models, dict) else None,
+        }))
+    text = result.get("result")
+    if not isinstance(text, str):
+        return out, rc or 1
+    return text, rc or int(result.get("is_error") is not False)
 
 
 def parse(out):
@@ -118,6 +151,15 @@ def works(cmd, cwd, profile=None, evidence=None, role="agent"):
     return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
 
 
+def planner_commands(a, conf, defaults):
+    """Honor existing scout configuration when a project has no planner command."""
+    if a.planner:
+        return a.planner
+    if conf.get("planner"):
+        return [conf["planner"]]
+    return conf.get("scouts") or defaults
+
+
 def _wanted(cfg, a, qa_on):
     """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
     conf = cfg.get("afk") or {}
@@ -125,12 +167,19 @@ def _wanted(cfg, a, qa_on):
     installed = {role: [c for c in cmds if shutil.which(shlex.split(c)[0])] for role, cmds in CANDIDATES.items()}
     wanted = {
         "builder": [builder] if builder else installed["builder"][:1],
-        "scouts": a.scout or conf.get("scouts") or installed["scouts"][:1],
         "reviewers": a.reviewer or conf.get("reviewers") or installed["reviewers"],
     }
-    if getattr(a, "journey", None):
-        del wanted["scouts"]
+    if not getattr(a, "journey", None):
+        if hasattr(a, "planner"):
+            wanted["planner"] = planner_commands(a, conf, installed["planner"])
+        else:
+            wanted["scouts"] = a.scout or conf.get("scouts") or installed["scouts"][:1]
     return dict(wanted, qa=[qa] if qa else installed["qa"]) if qa_on else wanted
+
+
+def builder_for(cmd, feedback, cfg, a):
+    explicit = a.builder or (cfg.get("afk") or {}).get("builder")
+    return FIXER if feedback and cmd == BUILDER and not explicit else cmd
 
 
 def choose(wanted, cwd, profile=None, evidence=None):
@@ -142,6 +191,8 @@ def choose(wanted, cwd, profile=None, evidence=None):
             good, tail = works(c, cwd, profile, evidence, role)
             if good:
                 chosen[role].append(c)
+                if role == "planner":
+                    break
             else:
                 broken.append(f"{role} `{c}`: {tail[0][:160]}")
     missing = [r for r, cmds in chosen.items() if not cmds]

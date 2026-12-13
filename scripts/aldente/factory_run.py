@@ -24,6 +24,9 @@ def reported_usage(path):
         kind = (int, float) if key == "cost_usd" else (int,)
         if type(value) in kind and 0 <= value < math.inf:
             result[key] = value
+    models = data.get("model_ids")
+    if isinstance(models, list) and models and all(isinstance(model, str) and model for model in models):
+        result["model_ids"] = sorted(set(models))
     return result or None
 
 
@@ -66,7 +69,8 @@ class Evidence:
         calls = [r for r in rows if r["event"] == "agent"]
         costs = [r["usage"]["cost_usd"] for r in calls if r["usage"] and "cost_usd" in r["usage"]]
         kept = [r["sha"] for r in rows if r["event"] == "candidate" and r["status"] == "kept"]
+        total = math.fsum(costs) if len(costs) == len(calls) else None
         self.event("finish", exit_code=status, sha=kept[-1] if kept else base, accepted=len(kept),
                    seconds=round(time.monotonic() - self.started, 3), agent_calls=len(calls), priced_calls=len(costs),
-                   cost_usd=sum(costs) if len(costs) == len(calls) else None)
+                   cost_usd=total, cost_per_kept_usd=total / len(kept) if total is not None and kept else None)
         print(f"aldente evidence: {self.dir / 'events.jsonl'}")

@@ -41,6 +41,17 @@ def check_runner_selection(fail):
         custom = ag._wanted(config, args, True)
     if custom != {"builder": ["flag-builder"], "scouts": ["custom-scout"], "reviewers": ["custom-reviewer"], "qa": ["custom-browser"]}:
         fail("E10", f"explicit CLI commands should work without any built-in agent installed, got {custom}")
+    args.planner = None
+    with patch.object(ag.shutil, "which", return_value="/bin/claude"):
+        planning = [
+            ag._wanted({}, args, False)["planner"][0].split()[-4:],
+            ag._wanted(config, args, False)["planner"],
+            ag._wanted({"afk": {"planner": "repo-planner"}}, args, False)["planner"],
+        ]
+        args.planner = ["flag-planner"]
+        planning.append(ag._wanted(config, args, False)["planner"])
+    if planning != [["--model", "opus", "--effort", "medium"], ["custom-scout"], ["repo-planner"], ["flag-planner"]]:
+        fail("E10", f"planner should use its own role and honor configured overrides, got {planning}")
 
 
 def check_runner_output(fail):
