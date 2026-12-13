@@ -372,6 +372,7 @@ def main():
                   selfcheck_agents.check_goals):
         check(fail)
     cases.check_afk_loop(fail)
+    cases.check_qa_command_fallback(fail)
     cases.check_feature_loop(fail)
     import selfcheck_tools
     selfcheck_tools.check_all(fail)

@@ -295,6 +295,22 @@ def check_afk_loop(fail):
             fail("E6", f"afk run '{mode}' ({meaning}): {'; '.join(problems)}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
 
 
+def check_qa_command_fallback(fail):
+    import os
+    import shlex
+    import subprocess
+    root, _, store = afk_fixture("qa-pass", with_qa=True)
+    fake = shlex.join([sys.executable, str(PACK / "evals" / "afk_fake_agent.py")])
+    page = root / "index.html"
+    page.write_text("<h1>Total: 5</h1><p>Welcome back</p>")
+    (root / "aldente.toml").write_text(f"[qa]\nurl = {json.dumps(page.as_uri())}\n\n[afk]\nqa = {json.dumps(['false', fake])}\n")
+    result = subprocess.run([sys.executable, str(PACK / "scripts" / "aldente"), "qa", "run", "--timeout", "10"],
+                            cwd=root, env=dict(os.environ, ALDENTE_SCENARIOS=str(store), FAKE_MODE="qa-pass"),
+                            capture_output=True, text=True, timeout=30)
+    if result.returncode != 0 or "satisfied 2/2: total ok, welcome ok" not in result.stdout:
+        fail("E6", f"standalone QA did not use the second configured command: {result.stdout} {result.stderr}")
+
+
 def check_cicd(fail):
     """Each evals/cicd.toml case fires exactly its checks, every check fires somewhere, and the printed template only lacks pins."""
     def audit(files):
