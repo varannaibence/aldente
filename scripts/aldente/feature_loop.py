@@ -44,7 +44,7 @@ def plan(ctx, feature):
     """A fresh read-only planner splits the feature. Raises SystemExit when it gives no usable plan."""
     files = "\n".join(gitdiff.git(ctx.wt, "ls-files").splitlines()[:300])
     brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files)
-    data, out = L.agent(ctx, ctx.agents["scouts"][0], brief, ctx.wt, "plan")
+    data, out = L.agent(ctx, ctx.agents["planner"][0], brief, ctx.wt, "plan")
     moved = L.after_agent(ctx)
     found = [] if moved else steps(data, feature, ctx.a.max_steps)
     if not found:
@@ -80,7 +80,6 @@ def run(root, cfg, a):
         feature = a.journey.title
     if a.rounds is None:
         a.rounds = 1 if a.journey else 2
-    a.scout, a.max_commits = a.planner, a.max_steps
+    a.max_commits = a.max_steps
     name = slug(feature)
     return L.start(root, cfg, a, lambda ctx, log: body(ctx, log, feature), name)
-

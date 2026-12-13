@@ -44,6 +44,26 @@ else:
 print(json.dumps(data))
 '''
 
+CLAUDE = '''import json, os, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+model = args[args.index("--model") + 1] if "--model" in args else "host-default"
+prompt = sys.stdin.read()
+if "ROLE: PING" in prompt:
+    data = {"ok": True}
+elif "ROLE: BUILDER" in prompt:
+    good = not os.environ.get("FAIL_SONNET") or model == "opus"
+    expression = "a + b" if good else "b - a"
+    Path("calc.py").write_text(f"def add(a, b):\\n    return {expression}\\n")
+    data = {"summary": "Fix addition"}
+else:
+    data = {"findings": []}
+cost = 0.02 if model == "opus" else 0.01
+print(json.dumps({"type": "result", "is_error": False, "result": json.dumps(data),
+                  "total_cost_usd": cost, "modelUsage": {"fixture-" + model: {}}}))
+'''
+
 
 def call(root, *args, event=None, env=None):
     return subprocess.run([*CLI, *args], cwd=root, input=json.dumps(event) if event else None,
@@ -124,7 +144,7 @@ def check_http_status(fail):
         fail("E10", f"Chromium navigation must report 404 and 500 as failed renders: {errors}")
 
 
-def named_run(temp, action, expression):
+def named_run(temp, action, expression, built_in=False):
     files = {
         "aldente.toml": CHECK_CFG,
         ".aldente/owner.toml": BRIEF,
@@ -134,8 +154,12 @@ def named_run(temp, action, expression):
     root, _ = repo([("base", files)])
     worker = shlex.join([sys.executable, str(temp / "agent.py")])
     env = dict(JOURNEY_FIX=action, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-    result = call(root, "loop", "--journey", "Add numbers", "--rounds", "0", "--timeout", "10", "--builder", worker,
-                  "--reviewer", worker, "--planner", "missing-planner-for-named-journey", env=env)
+    selection = ["--builder", worker, "--reviewer", worker, "--rounds", "0"]
+    if built_in:
+        selection = ["--rounds", "1"]
+        env.update(PATH=os.pathsep.join([str(temp), os.defpath]), FAIL_SONNET="1" if action == "escalate" else "")
+    result = call(root, "loop", "--journey", "Add numbers", "--timeout", "10",
+                  "--planner", "missing-planner-for-named-journey", *selection, env=env)
     runs = list((root / ".git" / "aldente" / "afk" / "runs").glob("*/events.jsonl"))
     events = [json.loads(row) for row in runs[0].read_text().splitlines()] if runs else []
     return result, events
@@ -157,8 +181,25 @@ def check_named_journey(fail):
                 fail("E10", f"named journey {action}/{expression}: expected {want}, got {got}. {result.stdout} {result.stderr}")
 
 
+def check_model_delegation(fail):
+    with tempfile.TemporaryDirectory() as temp:
+        directory = Path(temp)
+        claude = directory / "claude"
+        claude.write_text(f"#!{sys.executable}\n{CLAUDE}")
+        claude.chmod(0o700)
+        for action, models, cost in [("first", ["fixture-sonnet"], 0.06),
+                                     ("escalate", ["fixture-sonnet", "fixture-opus"], 0.08)]:
+            result, events = named_run(directory, action, "a - b", built_in=True)
+            builds = [(row.get("usage") or {}).get("model_ids") for row in events if row.get("role") == "builder"]
+            summary = events[-1] if events else {}
+            actual = result.returncode, builds, summary.get("accepted"), round(summary.get("cost_per_kept_usd") or 0, 2)
+            expected = (0, [[model] for model in models], 1, cost)
+            if actual != expected:
+                fail("E10", f"model delegation {action}: expected {expected}, got {actual}. {result.stdout} {result.stderr}")
+
+
 def check_all(fail, require_ui=False):
-    for check in (check_invalid_config, check_stop_receipt, check_qa_lock, check_named_journey):
+    for check in (check_invalid_config, check_stop_receipt, check_qa_lock, check_named_journey, check_model_delegation):
         check(fail)
     if require_ui:
         check_http_status(fail)

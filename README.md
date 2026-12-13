@@ -119,7 +119,7 @@ url = "http://127.0.0.1:{port}/"
 
 Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 
-For unattended `afk` and `loop` runs, set the command for each role under `[afk]`. Use `builder`, `scouts`, `reviewers`, and `qa` when browser QA is enabled. Any non-interactive CLI can take these roles if it reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory. See the `aldente-afk` skill for the command contract.
+For unattended `afk` and `loop` runs, the built-in Claude Code commands use Sonnet for scouting, initial builds and browser QA, and Opus for planning, build corrections and independent Claude review. Codex and Gemini can still serve as independent reviewers. Override a role with its CLI flag or set `planner`, `builder`, `scouts`, `reviewers`, or `qa` under `[afk]`. Custom builders use the same command for every fix round. A custom command reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory.
 
 ### Run a named journey
 
@@ -143,7 +143,9 @@ check = "profile"
 
 Run `aldente loop --journey "Save profile"`. The check runs on the starting commit in a detached worktree. Exit `0` skips the run, exit `1` means the behavior needs a fix, and any other exit blocks the run. Use a check that distinguishes a missing behavior from a setup failure. The builder gets the journey and the first failure. The same check runs after the candidate commit and before QA or review. Its verification files are protected from builder changes. Named journeys allow one fix round by default.
 
-Each run prints the path to its `events.jsonl` evidence under the Git common directory. It records Git revisions, exit codes, check logs, agent calls, and any usage data the agent wrapper reports. A wrapper can write a JSON object with `input_tokens`, `output_tokens`, and `cost_usd` to the path in `ALDENTE_USAGE_FILE`. The summary reports unknown total cost if any model call lacks a cost, including failed attempts or probes.
+Each run prints the path to its `events.jsonl` evidence under the Git common directory. It records Git revisions, exit codes, check logs and agent calls. The built-in Claude Code commands record reported model IDs and estimated cost. Other commands can write a JSON object with `model_ids` (a list), `input_tokens`, `output_tokens`, and `cost_usd` to `ALDENTE_USAGE_FILE`. The summary gives total cost and cost per kept change when every model call has a price, including failed attempts and probes. Cost per kept change is unknown if the run kept nothing.
+
+To compare model choices, run the same tasks from the same starting commits with identical checks and budgets. Compare which tasks passed before comparing cost per kept change. Pin exact model versions in the commands used for comparisons.
 
 Hidden QA scenarios default to a store per checkout, shared by its linked worktrees. To reuse an existing store, set `[qa].scenarios` or `ALDENTE_SCENARIOS`. A second run targeting the same active store reports that it is busy.
 

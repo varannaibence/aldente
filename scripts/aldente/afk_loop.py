@@ -204,7 +204,8 @@ def build_once(ctx, cand, feedback, checks):
     """One builder round. Returns (built dict, failure or None)."""
     done = "\n".join(f"- {c['check']}" for c in checks) or "(no web app configured: aldente ci and review decide)"
     brief = BRIEFS["builder"].format(goal=ctx.goal, candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
-    built, raw = agent(ctx, ctx.agents["builder"], brief, ctx.wt, "builder")
+    cmd = ag.builder_for(ctx.agents["builder"], feedback, ctx.cfg, ctx.a)
+    built, raw = agent(ctx, cmd, brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:
         return {}, moved or "builder gave no ```json block:\n" + raw[-1500:]
@@ -375,4 +376,3 @@ def finish(ctx):
     print(f"aldente afk: branch {ctx.branch} (never pushed).")
     afk.report(ctx.root)
     print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")
-
