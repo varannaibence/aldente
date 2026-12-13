@@ -1,4 +1,5 @@
 """A repo-owned behavior check that can be replayed against two revisions."""
+import os
 import subprocess
 import tempfile
 import tomllib
@@ -24,7 +25,11 @@ class Journey:
 
     def run(self, root, timeout):
         try:
-            result = subprocess.run(self.command, cwd=root, shell=True, capture_output=True, text=True, timeout=timeout)
+            # Consecutive candidates can have the same file size and mtime.
+            with tempfile.TemporaryDirectory(prefix="aldente-journey-cache-") as cache:
+                env = dict(os.environ, PYTHONPYCACHEPREFIX=cache, PYTHONDONTWRITEBYTECODE="1")
+                result = subprocess.run(self.command, cwd=root, env=env, shell=True, capture_output=True,
+                                        text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             return 124, f"{self.name} timed out after {timeout:g}s"
         return result.returncode, result.stdout + result.stderr

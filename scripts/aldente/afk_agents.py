@@ -41,7 +41,6 @@ CANDIDATES = {
     "qa": [f'{CLAUDE} --model sonnet --effort medium --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read'
            ' --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
-CLAUDE_COMMANDS = {FIXER} | {cmd for cmds in CANDIDATES.values() for cmd in cmds if cmd.startswith(CLAUDE)}
 
 
 def confine(read_deny=(), write_deny=(), write_allow=()):
@@ -93,19 +92,19 @@ def execute(request, usage=None):
         if p and p.poll() is None:  # interrupted: the agent must not outlive the run
             os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
-    if request.cmd in CLAUDE_COMMANDS:
-        out, rc = claude_result(out, rc, usage)
+    out, rc = claude_result(out, rc, usage)
     return parse(out), "\n".join(part for part in (out, err) if part), rc
 
 
 def claude_result(out, rc, usage):
+    """Decode Claude Code's JSON envelope for built-in and configured commands."""
     try:
         result = json.loads(out)
     except ValueError:
-        return out, rc or 1
-    if not isinstance(result, dict) or result.get("type") != "result":
-        return out, rc or 1
-    if usage:
+        return out, rc
+    if not isinstance(result, dict) or result.get("type") != "result" or type(result.get("is_error")) is not bool:
+        return out, rc
+    if usage and not usage.exists():
         tokens = result.get("usage")
         models = result.get("modelUsage")
         usage.write_text(json.dumps({
@@ -117,7 +116,7 @@ def claude_result(out, rc, usage):
     text = result.get("result")
     if not isinstance(text, str):
         return out, rc or 1
-    return text, rc or int(result.get("is_error") is not False)
+    return text, rc or int(result["is_error"])
 
 
 def parse(out):

@@ -56,6 +56,7 @@ elif "ROLE: BUILDER" in prompt:
     good = not os.environ.get("FAIL_SONNET") or model == "opus"
     expression = "a + b" if good else "b - a"
     Path("calc.py").write_text(f"def add(a, b):\\n    return {expression}\\n")
+    os.utime("calc.py", (1_700_000_000, 1_700_000_000))
     data = {"summary": "Fix addition"}
 else:
     data = {"findings": []}
@@ -158,6 +159,8 @@ def named_run(temp, action, expression, built_in=False):
     if built_in:
         selection = ["--rounds", "1"]
         env.update(PATH=os.pathsep.join([str(temp), os.defpath]), FAIL_SONNET="1" if action == "escalate" else "")
+        if action == "pinned":
+            selection += ["--builder", "claude -p --output-format json --model sonnet-pinned"]
     result = call(root, "loop", "--journey", "Add numbers", "--timeout", "10",
                   "--planner", "missing-planner-for-named-journey", *selection, env=env)
     runs = list((root / ".git" / "aldente" / "afk" / "runs").glob("*/events.jsonl"))
@@ -188,7 +191,8 @@ def check_model_delegation(fail):
         claude.write_text(f"#!{sys.executable}\n{CLAUDE}")
         claude.chmod(0o700)
         for action, models, cost in [("first", ["fixture-sonnet"], 0.06),
-                                     ("escalate", ["fixture-sonnet", "fixture-opus"], 0.08)]:
+                                     ("escalate", ["fixture-sonnet", "fixture-opus"], 0.08),
+                                     ("pinned", ["fixture-sonnet-pinned"], 0.06)]:
             result, events = named_run(directory, action, "a - b", built_in=True)
             builds = [(row.get("usage") or {}).get("model_ids") for row in events if row.get("role") == "builder"]
             summary = events[-1] if events else {}
