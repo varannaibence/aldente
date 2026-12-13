@@ -17,6 +17,7 @@ ARGS = [
     ("--max-steps", {"type": int, "default": 8}),
     ("--planner", {"action": "append", "help": "read-only planner agent command"}),
     ("--builder", {"help": "agent command that edits files"}),
+    L.FIXER_ARG,
     ("--reviewer", {"action": "append", "help": "read-only reviewer agent command (repeatable)"}),
     ("--qa", {"help": "QA agent command for a web app"}),
     ("--timeout", {"type": int, "default": 1800, "help": "seconds per agent call (never past the deadline)"}),

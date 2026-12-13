@@ -24,12 +24,14 @@ PACK = Path(__file__).resolve().parents[2]
 TOOL = [sys.executable, str(PACK / "scripts" / "aldente")]
 MANIFESTS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "Gemfile", "pom.xml", "build.gradle", "requirements.txt")
 GOAL_ARG = ("--goal", {"help": f"what the run aims at: {', '.join(g for g in afk.GOALS if g != 'any')}, or your own words"})
+FIXER_ARG = ("--fixer", {"action": "append", "help": "agent command for a correction after a failed check (repeatable)"})
 ARGS = [
     GOAL_ARG,
     ("--hours", {"type": float, "default": 2.0}),
     ("--max-commits", {"type": int, "default": 10}),
     ("--rounds", {"type": int, "default": 2, "help": "fix attempts per candidate after a failed check or review"}),
     ("--builder", {"help": "agent command that edits files; prompt on stdin, or {prompt_file}"}),
+    FIXER_ARG,
     ("--scout", {"action": "append", "help": "read-only scout agent command (repeatable)"}),
     ("--reviewer", {"action": "append", "help": "read-only reviewer agent command, ideally another model family (repeatable)"}),
     ("--qa", {"help": "QA agent command that drives the running app with playwright-cli"}),
@@ -204,7 +206,11 @@ def build_once(ctx, cand, feedback, checks):
     """One builder round. Returns (built dict, failure or None)."""
     done = "\n".join(f"- {c['check']}" for c in checks) or "(no web app configured: aldente ci and review decide)"
     brief = BRIEFS["builder"].format(goal=ctx.goal, candidate=json.dumps(cand, ensure_ascii=False), feedback=feedback, contract=done)
-    cmd = ag.builder_for(ctx.agents["builder"], feedback, ctx.cfg, ctx.a)
+    cmd = ctx.agents["builder"]
+    if feedback:
+        cmd = ag.fixer_for(ctx.agents, ctx.root, ctx.profiles.get("readonly"), ctx.evidence)
+        if moved := after_agent(ctx):
+            return {}, moved
     built, raw = agent(ctx, cmd, brief, ctx.wt, "builder")
     moved = after_agent(ctx)
     if moved or built is None:

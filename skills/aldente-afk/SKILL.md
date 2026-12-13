@@ -7,15 +7,16 @@ description: Unattended improvement run while the person is away. Independent sc
 
 `aldente afk run` is the loop; it cuts `afk/<yyyy-mm-dd>` from the current branch in its own worktree, a temp folder named `aldente-wt-*`. Start it and let it drive: scout, rank, build, verify, commit, review, keep or roll back, one candidate at a time, until a stop condition. Every agent call is a fresh process with a fixed brief.
 
-- With Claude Code, scouts, the first build and browser QA use Sonnet at medium effort. The planner and subsequent fix rounds use Opus at medium effort, and the Claude reviewer uses Opus at high effort. Codex can build or scout on installations without Claude Code. Codex and Gemini can serve as independent reviewers.
-- Configure role commands in `[afk]` (`planner`, `builder`, `scouts`, `reviewers`, `qa`) or with the corresponding flags. The planner uses the existing `scouts` setting if no planner is configured.
+- With Claude Code, scouts, the first build and browser QA use Sonnet at medium effort. Planning and corrections use Opus at medium effort, and review uses Opus at high effort. Codex can plan, scout, build and review, and its correction command requests high reasoning effort. Gemini can review.
+- Set `builder`, `fixer`, `planner`, or `qa` in `[afk]` to a command or an ordered list. The first that answers is used. A fixer is probed after a failure. If none answers, the builder handles the correction. The planner uses the existing `scouts` setting if no planner is configured.
+- Configure `scouts` and `reviewers` as lists of commands. CLI flags take precedence. Use any provider or local model that can fulfill the brief.
 - A command receives the prompt on stdin or through a `{prompt_file}` argument and returns the requested JSON. For web QA, use an agent that can drive a browser and write evidence to its working directory.
 - Goal: `--goal` takes a preset (`ui`, `feature`, `bugfix`, `optimization`, `maintainability`, `security`, `tests`) that gives the four scouts its lenses and every brief a goal line, or the person's own words as the goal (`--goal "Hungarian copy"`). No goal: general lenses.
 - Budget flags: `--hours` (2), `--max-commits` (10), `--rounds` (2 fix attempts), `--timeout` (1800 s per call).
 - `aldente afk report` prints the ledger; `aldente afk scout` prints the machine findings alone.
 
 The loop trusts no agent, and checks everything with its own code:
-- Before any branch exists, it pings every agent and drops the ones that do not answer (not logged in, broken CLI). No working builder, scout or reviewer means it stops and says which.
+- Before any branch exists, it pings the startup roles and drops commands that do not answer. If a required role has no working command, it stops and names the role.
 - After every agent call: HEAD and the branch are where the loop left them (an agent's own commit is thrown away), and the person's checkout and refs are untouched (otherwise the run stops).
 - A change must be 200 lines or fewer, touch no protected path, manifest or lockfile, and pass `aldente ci` (guard, quality, commands). A bug fix needs a changed test whose `test_cmd` fails on the old code and passes on the new one.
 - Commands an agent hands back run only as plain test-runner calls, never through a shell; on macOS inside a sandbox with no network that can write only in its box.

@@ -48,12 +48,17 @@ CLAUDE = '''import json, os, sys
 from pathlib import Path
 
 args = sys.argv[1:]
-model = args[args.index("--model") + 1] if "--model" in args else "host-default"
+cli = Path(sys.argv[0]).name
+if cli == "claude" and os.environ.get("CLAUDE_UNAVAILABLE"):
+    sys.exit("Claude fixture is not logged in")
+model = args[args.index("--model") + 1] if "--model" in args else cli + "-default"
+if 'model_reasoning_effort="high"' in args:
+    model = cli + "-high"
 prompt = sys.stdin.read()
 if "ROLE: PING" in prompt:
     data = {"ok": True}
 elif "ROLE: BUILDER" in prompt:
-    good = not os.environ.get("FAIL_SONNET") or model == "opus"
+    good = not os.environ.get("FAIL_FIRST") or model not in {"sonnet", "codex-default"}
     expression = "a + b" if good else "b - a"
     Path("calc.py").write_text(f"def add(a, b):\\n    return {expression}\\n")
     os.utime("calc.py", (1_700_000_000, 1_700_000_000))
@@ -61,8 +66,12 @@ elif "ROLE: BUILDER" in prompt:
 else:
     data = {"findings": []}
 cost = 0.02 if model == "opus" else 0.01
-print(json.dumps({"type": "result", "is_error": False, "result": json.dumps(data),
-                  "total_cost_usd": cost, "modelUsage": {"fixture-" + model: {}}}))
+if cli == "claude":
+    print(json.dumps({"type": "result", "is_error": False, "result": json.dumps(data),
+                      "total_cost_usd": cost, "modelUsage": {"fixture-" + model: {}}}))
+else:
+    Path(os.environ["ALDENTE_USAGE_FILE"]).write_text(json.dumps({"model_ids": ["fixture-" + model], "cost_usd": cost}))
+    print(json.dumps(data))
 '''
 
 
@@ -158,9 +167,13 @@ def named_run(temp, action, expression, built_in=False):
     selection = ["--builder", worker, "--reviewer", worker, "--rounds", "0"]
     if built_in:
         selection = ["--rounds", "1"]
-        env.update(PATH=os.pathsep.join([str(temp), os.defpath]), FAIL_SONNET="1" if action == "escalate" else "")
+        env.update(PATH=os.pathsep.join([str(temp), os.defpath]),
+                   FAIL_FIRST="1" if action != "first" else "",
+                   CLAUDE_UNAVAILABLE="1" if action == "codex-fallback" else "")
         if action == "pinned":
             selection += ["--builder", "claude -p --output-format json --model sonnet-pinned"]
+        if action == "configured-fixer":
+            selection += ["--fixer", "other-provider --model strong"]
     result = call(root, "loop", "--journey", "Add numbers", "--timeout", "10",
                   "--planner", "missing-planner-for-named-journey", *selection, env=env)
     runs = list((root / ".git" / "aldente" / "afk" / "runs").glob("*/events.jsonl"))
@@ -190,14 +203,23 @@ def check_model_delegation(fail):
         claude = directory / "claude"
         claude.write_text(f"#!{sys.executable}\n{CLAUDE}")
         claude.chmod(0o700)
-        for action, models, cost in [("first", ["fixture-sonnet"], 0.06),
-                                     ("escalate", ["fixture-sonnet", "fixture-opus"], 0.08),
-                                     ("pinned", ["fixture-sonnet-pinned"], 0.06)]:
+        (directory / "other-provider").symlink_to(claude)
+        cases = [
+            ("first", ["fixture-sonnet"], [], 0.06),
+            ("escalate", ["fixture-sonnet", "fixture-opus"], ["fixture-opus"], 0.10),
+            ("pinned", ["fixture-sonnet-pinned"], [], 0.06),
+            ("configured-fixer", ["fixture-sonnet", "fixture-strong"], ["fixture-strong"], 0.08),
+            ("codex-fallback", ["fixture-codex-default", "fixture-codex-high"], [None, "fixture-codex-high"], None),
+        ]
+        for action, models, fixers, cost in cases:
+            if action == "codex-fallback":
+                (directory / "codex").symlink_to(claude)
             result, events = named_run(directory, action, "a - b", built_in=True)
             builds = [(row.get("usage") or {}).get("model_ids") for row in events if row.get("role") == "builder"]
+            probes = [(row.get("usage") or {}).get("model_ids") for row in events if row.get("role") == "probe:fixer"]
             summary = events[-1] if events else {}
-            actual = result.returncode, builds, summary.get("accepted"), round(summary.get("cost_per_kept_usd") or 0, 2)
-            expected = (0, [[model] for model in models], 1, cost)
+            actual = result.returncode, builds, probes, summary.get("accepted"), summary.get("cost_per_kept_usd")
+            expected = (0, [[model] for model in models], [[model] if model else None for model in fixers], 1, cost)
             if actual != expected:
                 fail("E10", f"model delegation {action}: expected {expected}, got {actual}. {result.stdout} {result.stderr}")
 

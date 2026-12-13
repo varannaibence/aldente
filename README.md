@@ -119,7 +119,11 @@ url = "http://127.0.0.1:{port}/"
 
 Protect `aldente.toml` and `.github/` with CODEOWNERS and branch protection.
 
-For unattended `afk` and `loop` runs, the built-in Claude Code commands use Sonnet for scouting, initial builds and browser QA, and Opus for planning, build corrections and independent Claude review. Codex and Gemini can still serve as independent reviewers. Override a role with its CLI flag or set `planner`, `builder`, `scouts`, `reviewers`, or `qa` under `[afk]`. Custom builders use the same command for every fix round. A custom command reads the task from stdin or a `{prompt_file}` argument and returns the JSON requested by the brief. Give the QA command access to its browser and a writable evidence directory.
+For unattended `afk` and `loop` runs, Aldente probes the installed commands for each role. Claude Code uses Sonnet for scouting, initial builds and browser QA, and Opus for planning, corrections and review. Codex can also plan, scout, build and review. Its correction command requests high reasoning effort. Gemini is a built-in reviewer.
+
+Set `builder`, `fixer`, `planner`, or `qa` under `[afk]` to a command or an ordered list of commands. Aldente uses the first command that answers for each of those roles. Set `scouts` and `reviewers` to lists to use multiple available agents. CLI flags take precedence. Aldente only probes fixers after a failed attempt. If none answers or a custom builder has no fixer configured, the run reuses the builder.
+
+Custom commands can use any provider or local model. They read the task from stdin or a `{prompt_file}` argument and return the JSON requested by the brief. Give the QA command a browser and a writable evidence directory. Use your account's measured cost and task pass rates to order commands for each role.
 
 ### Run a named journey
 

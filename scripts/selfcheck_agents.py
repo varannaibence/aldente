@@ -30,6 +30,7 @@ def check_runner_selection(fail):
         codex = ag._wanted({}, args, False)
     expected = {
         "builder": ["codex exec --sandbox workspace-write -"],
+        "fixer": ['codex exec --sandbox workspace-write -c \'model_reasoning_effort="high"\' -'],
         "scouts": ["codex exec --sandbox read-only -"],
         "reviewers": ["codex exec --sandbox read-only -"],
     }
@@ -41,6 +42,12 @@ def check_runner_selection(fail):
         custom = ag._wanted(config, args, True)
     if custom != {"builder": ["flag-builder"], "scouts": ["custom-scout"], "reviewers": ["custom-reviewer"], "qa": ["custom-browser"]}:
         fail("E10", f"explicit CLI commands should work without any built-in agent installed, got {custom}")
+    args.builder = None
+    args.fixer = ["flag-fixer"]
+    with patch.object(ag.shutil, "which", return_value=None):
+        configured = ag._wanted({"afk": {"builder": ["first", "second"], "fixer": ["repo-fixer"]}}, args, False)
+    if (configured["builder"], configured["fixer"]) != (["first", "second"], ["flag-fixer"]):
+        fail("E10", f"ordered builder candidates and fixer flag precedence were lost: {configured}")
     args.planner = None
     with patch.object(ag.shutil, "which", return_value="/bin/claude"):
         planning = [
