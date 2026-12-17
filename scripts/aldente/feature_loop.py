@@ -9,6 +9,7 @@ import afk_agents as ag
 import afk_loop as L
 import gitdiff
 import journey
+import qa
 
 SPECIALTIES = {
     "backend": "Check permissions, input validation, persistence and error responses.",
@@ -114,9 +115,34 @@ def build_step(ctx, step):
         ctx.agents["builder"] = default
 
 
+def final_check(ctx, feature, todo, base):
+    if time.time() >= ctx.deadline:
+        return "out of time before final review"
+    rc, output = L.ci_check(ctx, label="ci-feature", base=base)
+    if rc:
+        return "feature CI failed: " + output[-1000:]
+    checks = [{"id": "feature", "check": feature}]
+    for i, step in enumerate(todo, 1):
+        for check in step["checks"]:
+            checks.append({"id": f"s{i}-{check['id']}", "check": f"{step['title']}: {check['check']}"})
+    if ctx.qa:
+        problems, verdict = qa.check(ctx, L.BRIEFS, checks)
+        if problems or not verdict:
+            return "feature QA failed: " + " ".join(problems)
+    candidate = {"feature": feature, "title": feature, "checks": checks}
+    for _ in range(2):
+        valid, blocking = L.review(ctx, candidate, output, base)
+        if blocking:
+            return " | ".join(blocking)
+        if valid:
+            return None
+    return "incomplete final review"
+
+
 def body(ctx, log, feature):
     if L.prepare(ctx, log):
         return 1
+    base = ctx.head
     todo = [ctx.a.journey.candidate(ctx.a.journey_failure)] if ctx.a.journey else plan(ctx, feature)
     print(f"aldente loop: {len(todo)} step(s) for '{feature[:60]}' on {ctx.branch}", file=sys.stderr)
     for i, step in enumerate(todo):
@@ -129,6 +155,14 @@ def body(ctx, log, feature):
             for rest in todo[i + 1:]:
                 log("parked", f"{ctx.branch}: {rest['title']}", f"blocked: step {i + 1} ended {status}")
             return 1
+    if not ctx.a.journey:
+        failure = final_check(ctx, feature, todo, base)
+        ctx.evidence.event("feature", base=base, sha=ctx.head, passed=failure is None, reason=failure)
+        if failure is not None:
+            log("parked", f"{ctx.branch}: final review", failure)
+            return 1
+        ctx.approved = True
+        print(f"Feature verified: {ctx.head}")
     return 0
 
 

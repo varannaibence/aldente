@@ -24,7 +24,24 @@ def check_probe_retry(fail):
         fail("E10", "an agent that ignored the ping once was not asked again")
 
 
+def check_specialists(fail):
+    import feature_loop
+    from unittest.mock import Mock
+
+    cfg = {"afk": {"specialists": {"backend": "custom", "frontend": "other"}}}
+    ctx = SimpleNamespace(agents={"builder": "default"}, cfg=cfg, a=SimpleNamespace(builder=None),
+                          root=PACK, profiles={"readonly": None}, evidence=Mock())
+    step = {"title": "save", "specialty": "backend"}
+    with patch.object(ag, "probe", return_value=([], [])) as probe, patch.object(feature_loop.L, "after_agent", return_value=None):
+        choices = [feature_loop.assign(ctx, step) for _ in range(2)]
+        ctx.a.builder = "default"
+        choices.append(feature_loop.assign(ctx, dict(step, specialty="frontend")))
+    if choices != ["default"] * 3 or probe.call_count != 1:
+        fail("E10", "failed specialty probes must be cached and --builder must skip specialty probes")
+
+
 def check_runner_selection(fail):
+    check_specialists(fail)
     args = SimpleNamespace(builder=None, scout=None, reviewer=None, qa=None)
     with patch.object(ag.shutil, "which", side_effect=lambda name: "/bin/codex" if name == "codex" else None):
         codex = ag._wanted({}, args, False)

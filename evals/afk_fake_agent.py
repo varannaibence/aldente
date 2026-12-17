@@ -75,7 +75,23 @@ def build():
            "test_cmd": "python3 -m unittest -q test_add"})
 
 
+def final_review():
+    checks = json.loads(re.search(r"Step checks: (.*)", brief).group(1))
+    if mode.startswith("team-"):
+        if not all(name in brief for name in ("diff --git a/calc.py", "diff --git a/display.py", "display shows 5", "add(2, 3) returns 5")):
+            raise SystemExit("missing cumulative diff or checks")
+        if {c["id"] for c in checks} != {"feature", "s1-c1", "s2-c1"}:
+            raise SystemExit("missing or duplicate check IDs")
+    verdicts = {c["id"]: {"pass": True, "evidence": "test_add.py"} for c in checks}
+    if mode == "team-reject":
+        verdicts["feature"] = {"pass": False, "evidence": "missing currency label"}
+    reply({"findings": [], "acceptance": verdicts})
+
+
 def review():
+    if "FINAL FEATURE REVIEW" in brief:
+        final_review()
+        return
     if mode == "garbage":
         print("I think this looks fine but I ran out of time")
         return

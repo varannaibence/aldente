@@ -74,6 +74,7 @@ class Ctx:
     goal: str = ""
     lenses: list = field(default_factory=list)
     evidence: factory_run.Evidence | None = None
+    approved: bool = False
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -103,8 +104,8 @@ def agent(ctx, cmd, brief, cwd, role):
     return (data if rc == 0 else None), out
 
 
-def ci_check(ctx, proof="", label="ci"):
-    status, output = sh(TOOL + ["ci", "--base", ctx.kept_sha, "--proof", proof], ctx.wt)
+def ci_check(ctx, proof="", label="ci", base=None):
+    status, output = sh(TOOL + ["ci", "--base", base or ctx.kept_sha, "--proof", proof], ctx.wt)
     if ctx.evidence:
         sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
         ctx.evidence.check(label, sha, status, output)
@@ -174,25 +175,22 @@ def verify(ctx, cand, built):
     return afk_proof.redgreen(ctx, cand, built, [p for _, p in rows])
 
 
-def review(ctx, cand, ci_out):
-    """Returns (valid reviewer count, confirmed blocking findings). Every reviewer works in its own throwaway worktree."""
-    patch = gitdiff.git(ctx.wt, "show", "--stat", "--patch", "HEAD")[-12000:]
-    brief = BRIEFS["reviewer"].format(title=cand.get("title"), contract=afk_proof.review_contract(cand), ci=ci_out[-1500:], patch=patch)
+def review(ctx, cand, ci_out, base=None):
+    brief = afk_proof.review_brief(ctx, BRIEFS["reviewer"], cand, ci_out, base)
     valid, confirmed = 0, []
     for cmd in ctx.agents["reviewers"]:
         box = ws.detached(ctx.wt, "HEAD", ctx.scratch)
         try:
-            data, _ = agent(ctx, cmd, brief, box, "review")
+            data, _ = agent(ctx, cmd, brief, box, "final-review" if base else "review")
         finally:
             ws.drop(ctx.wt, box)
         if after_agent(ctx) or data is None or not isinstance(data.get("findings"), list):
             continue
-        confirmed += [f"{f.get('where')}: {f.get('problem')}" for f in data["findings"] if isinstance(f, dict) and f.get("severity") == "blocking" and afk_proof.reproduces(ctx, f)]
+        confirmed.extend(afk_proof.regressions(ctx, data, base or "HEAD~1"))
         failures = afk_proof.acceptance_failures(cand, data)
-        if failures is None:
-            continue
-        confirmed.extend(failures)
-        valid += 1
+        if failures is not None:
+            confirmed.extend(failures)
+            valid += 1
     return valid, confirmed
 
 
@@ -397,4 +395,5 @@ def finish(ctx):
     gitdiff.git(ctx.root, "worktree", "prune", check=False)
     print(f"aldente afk: branch {ctx.branch} (never pushed).")
     afk.report(ctx.root)
-    print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")
+    if not getattr(ctx.a, "feature", None) or ctx.approved:
+        print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")

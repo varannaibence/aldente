@@ -147,6 +147,8 @@ For `aldente loop "<feature>"`, the planner must return the entire plan within `
 
 At least one complete review is required. A failed criterion from any complete review triggers correction within the retry budget. The runner validates the response structure. Use a named journey for behavior the runner can verify directly.
 
+After all steps pass, the loop reruns CI from the starting commit and repeats browser QA when configured. A fresh reviewer inspects the combined diff against the original request (ID `feature`) and all step checks (IDs such as `s1-c1` and `s2-c1`). A missing verdict gets one retry. A failed final check exits nonzero and parks the branch for inspection. Look for `Feature verified` and the matching SHA in the run's `feature` event before integrating.
+
 ### Run a named journey
 
 Add the command and its verification files to `aldente.toml`.
