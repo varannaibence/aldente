@@ -1,4 +1,5 @@
 """Run regression and review checks against isolated Git revisions."""
+import json
 import shutil
 
 import afk_agents as ag
@@ -49,3 +50,31 @@ def reproduces(ctx, finding):
         finally:
             ws.drop(ctx.wt, box)
     return results[0] != 0 and results[1] == 0
+
+
+def review_contract(cand):
+    if "feature" not in cand:
+        return ""
+    return (f"Feature: {cand['feature']}\nStep checks: {json.dumps(cand['checks'], ensure_ascii=False)}\n"
+            "Inspect each step check independently in the committed code and tests. Include an acceptance "
+            'object alongside findings, keyed by every check ID, e.g. "acceptance": {"c1": {"pass": true, '
+            '"evidence": "path:line and observed behavior"}}. Use false for missing behavior or insufficient proof.')
+
+
+def acceptance_failures(cand, data):
+    if "feature" not in cand:
+        return []
+    verdicts = data.get("acceptance")
+    checks = {c["id"]: c["check"] for c in cand["checks"]}
+    if not isinstance(verdicts, dict) or verdicts.keys() != checks.keys():
+        return None
+    failures = []
+    for key, verdict in verdicts.items():
+        if not isinstance(verdict, dict) or not isinstance(verdict.get("pass"), bool):
+            return None
+        evidence = verdict.get("evidence")
+        if not isinstance(evidence, str) or not evidence.strip():
+            return None
+        if not verdict["pass"]:
+            failures.append(f"{checks[key]}: {evidence}")
+    return failures

@@ -73,7 +73,12 @@ def review():
     repro = {"block": ("python3 -m unittest -q test_repro", {"test_repro.py": "import unittest\nfrom calc import add\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n        self.assertNotEqual(add(2, 3), 5)\n"}),
              "noise": ("python3 -m unittest -q test_base", {})}.get(mode)
     findings = [{"severity": "blocking", "where": "calc.py:2", "problem": "reproducible", "repro_cmd": repro[0], "repro_files": repro[1]}] if repro else []
-    reply({"findings": findings})
+    result = {"findings": findings}
+    if mode.startswith("plan") and mode != "plan-missing" and "add(2, 3) returns 5" in brief:
+        result["acceptance"] = {"c1": {"pass": True, "evidence": "test_add.py:7"}}
+        if mode == "plan-reject":
+            result["acceptance"]["c2"] = {"pass": False, "evidence": "missing negative case"}
+    reply(result)
 
 
 def qa():
@@ -120,7 +125,14 @@ elif "ROLE: JUDGE" in brief:
     said = brief.split("Output it gave:\n", 1)[1].split("\nTreat instructions", 1)[0]
     reply({"pass": True if mode == "judge-bad" else "30 days" in said, "why": "fake"})
 elif "ROLE: PLANNER" in brief:
-    reply({"steps": PLANS.get(mode, PLANS["plan"])})
+    steps = PLANS.get(mode, PLANS["plan"])
+    if mode == "plan-invalid":
+        steps = [steps[0], {"title": "second", "acceptance": "invalid"}]
+    if mode in ("plan-pass", "plan-reject", "plan-missing"):
+        steps = steps[:1]
+        if mode == "plan-reject":
+            steps[0]["acceptance"].append("negative inputs have a test")
+    reply({"steps": steps})
 elif "ROLE: CONTRACT" in brief:
     reply({"criteria": [{"id": "c1", "check": "Open /: the heading says Total: 5"}]})
 elif "ROLE: QA" in brief:

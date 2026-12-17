@@ -195,25 +195,62 @@ def check_feature_loop(fail):
     import subprocess
     fake = f"{shlex.quote(sys.executable)} {shlex.quote(str(PACK / 'evals' / 'afk_fake_agent.py'))}"
     tool = [sys.executable, str(PACK / "scripts" / "aldente"), "loop", "make add work", "--planner", fake, "--builder", fake, "--reviewer", fake, "--rounds", "0", "--hours", "0.2"]
-    cases = [("plan", 1, ['"status": "kept"', '"status": "dropped"', "blocked: step 2 ended dropped"]), ("plan-human", 0, ["needs a human decision"])]
-    for mode, commits, want in cases:
-        r, g, _ = afk_fixture(mode)
-        env = dict(os.environ, FAKE_MODE=mode, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        out = subprocess.run(tool, cwd=r, capture_output=True, text=True, env=env, timeout=600)
-        got = int(g("rev-list", "--count", "main..loop/make-add-work").stdout.strip() or -1)
-        ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
-        missing = [w for w in want if w not in ledger]
-        third = [l for l in ledger.splitlines() if "document add()" in l]
-        if mode == "plan" and (len(third) != 1 or '"status": "parked"' not in third[0]):
-            missing.append("step 3 parked and never attempted")
-        if got != commits or missing or "wt-loop" in g("worktree", "list").stdout:
-            fail("E6", f"aldente loop '{mode}': want {commits} commit(s) and {missing or want}, got {got}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
+    check_committed_diff(fail)
+    check_plans(fail, tool)
     r, g, _ = afk_fixture("plan")
     (r / ".git" / "aldente" / "afk").mkdir(parents=True, exist_ok=True)
     (r / ".git" / "aldente" / "afk" / "loop-make-add-work.lock").write_text("1")
     out = subprocess.run(tool, cwd=r, capture_output=True, text=True, env=dict(os.environ, FAKE_MODE="plan"), timeout=600)
     if out.returncode == 0 or "another run holds" not in out.stdout + out.stderr:
         fail("E6", f"a second loop on the same feature was not refused: {out.stderr[-200:]}")
+
+
+def check_committed_diff(fail):
+    import afk_loop
+    from types import SimpleNamespace
+    root, git, _ = afk_fixture("commit")
+    ctx = SimpleNamespace(wt=root, kept_sha=git("rev-parse", "HEAD").stdout.strip(), evidence=None)
+    (root / "test_base.py").unlink()
+    git("commit", "-qam", "remove test")
+    rc, output = afk_loop.ci_check(ctx, label="ci-committed")
+    if not rc or "G4" not in output:
+        fail("E6", "committed CI missed a deleted test: " + output[-500:])
+
+
+def check_plans(fail, tool):
+    import os
+    cases = [
+        ("plan", 1, ['"status": "kept"', '"status": "dropped"', "blocked: step 2 ended dropped"]),
+        ("plan-human", 0, ["needs a human decision"]),
+        ("plan-limit", 0, ["exceeds --max-steps"]),
+        ("plan-invalid", 0, ["invalid step 2"]),
+        ("plan-missing", 0, ["no reviewer gave a verdict"]),
+        ("plan-reject", 0, ["missing negative case"]),
+        ("plan-pass", 1, ['"status": "kept"']),
+    ]
+    for mode, commits, want in cases:
+        r, g, _ = afk_fixture(mode)
+        env = dict(os.environ, FAKE_MODE=mode, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+        extra = {"plan-limit": ["--max-steps", "1"], "plan-missing": ["--rounds", "1"]}
+        args = tool + extra.get(mode, [])
+        out = subprocess.run(args, cwd=r, capture_output=True, text=True, env=env, timeout=600)
+        got = int(g("rev-list", "--count", "main..loop/make-add-work").stdout.strip() or -1)
+        ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))
+        missing = [w for w in want if w not in ledger]
+        if mode == "plan-missing":
+            check_review_retry(r, fail)
+        third = [l for l in ledger.splitlines() if "document add()" in l]
+        if mode == "plan" and (len(third) != 1 or '"status": "parked"' not in third[0]):
+            missing.append("step 3 parked and never attempted")
+        if (out.returncode == 0) != (mode == "plan-pass") or got != commits or missing or "wt-loop" in g("worktree", "list").stdout:
+            fail("E6", f"aldente loop '{mode}': want {commits} commit(s) and {missing or want}, got {got}; out: {out.stdout[-300:]} {out.stderr[-300:]}")
+
+
+def check_review_retry(root, fail):
+    events = next((root / ".git" / "aldente" / "afk" / "runs").glob("*/events.jsonl"))
+    roles = [json.loads(line).get("role") for line in events.read_text().splitlines()]
+    if roles.count("builder") != 1 or roles.count("review") != 2:
+        fail("E6", f"incomplete review should retry the same commit: {roles}")
 
 
 SANDBOX = bool(__import__("shutil").which("sandbox-exec"))

@@ -31,6 +31,16 @@ Use the models and effort levels the host exposes. Compare total cost per accept
 - TM11 For `aldente afk run` and `aldente loop`, the built-in commands implement role defaults. CLI flags and `[afk]` commands override them. Read the run's `events.jsonl` for results and reported costs.
 - TM12 Record the staffing in the reply or PR body, one row per piece: piece, model, effort, check, result.
 
+## Across the API boundary
+
+For a change that spans the client and server, the lead names one owner for the shared schema. Agree on a request, a success response and a failure response before splitting work. Use the same examples in both test suites.
+
+- Backend owns validation, permissions and persistence. Check the stored result and prove a rejected request leaves data intact.
+- Frontend owns the interaction and recovery. Check loading, failure and retry with the agreed responses. Keep the person's input after a failed save.
+- The integrator runs the real client against the server. Save, reload and verify the value. Force a rejection, correct the input and retry. Give the reviewer the original request and the observed results.
+
+Keep one writer when both pieces need the same files. In a feature loop these are ordered responsibilities within the plan.
+
 ## Handoff to a person
 
 Keep the handoff in the existing issue, PR or runbook. Agree with the receiving maintainer on what they own and when they take it over.

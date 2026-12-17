@@ -125,6 +125,16 @@ Set `builder`, `fixer`, `planner`, or `qa` under `[afk]` to a command or an orde
 
 Custom commands can use any provider or local model. They read the task from stdin or a `{prompt_file}` argument and return the JSON requested by the brief. Give the QA command a browser and a writable evidence directory. Use your account's measured cost and task pass rates to order commands for each role.
 
+### Review a planned feature
+
+For `aldente loop "<feature>"`, the planner must return the entire plan within `--max-steps` (1 to 8). Each step needs 1 to 4 observable checks. A custom reviewer must return `findings` and an `acceptance` entry for each supplied check ID, for example:
+
+```json
+{"findings": [], "acceptance": {"c1": {"pass": true, "evidence": "test_profile.py:42 verifies the saved name after reload"}}}
+```
+
+At least one complete review is required. A failed criterion from any complete review triggers correction within the retry budget. The runner validates the response structure. Use a named journey for behavior the runner can verify directly.
+
 ### Run a named journey
 
 Add the command and its verification files to `aldente.toml`.

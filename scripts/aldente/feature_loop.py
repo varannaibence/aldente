@@ -31,20 +31,38 @@ def slug(text):
 
 def steps(data, feature, limit):
     """The planner's steps as build candidates, each with its acceptance checks as the definition of done."""
+    raw = (data or {}).get("steps")
+    if not isinstance(raw, list):
+        return []
+    if len(raw) > limit:
+        raise SystemExit(f"plan has {len(raw)} steps and exceeds --max-steps {limit}")
     out = []
-    for i, s in enumerate((data or {}).get("steps") or []):
-        if not isinstance(s, dict) or not s.get("title"):
-            continue
-        checks = [{"id": f"c{k + 1}", "check": str(a)} for k, a in enumerate(s.get("acceptance") or []) if str(a).strip()][:4]
-        out.append({"title": str(s["title"])[:100], "kind": str(s.get("kind") or "feature"), "needs_human": s.get("needs_human") is True,
-                    "evidence": f"step {i + 1} of the feature '{feature[:80]}': {str(s.get('why') or '')[:200]}", "checks": checks, "size": s.get("size")})
-    return out[:limit]
+    for i, step in enumerate(raw, 1):
+        if not valid_step(step):
+            raise SystemExit(f"invalid step {i}: check title, kind, needs_human and 1-4 acceptance checks")
+        checks = [{"id": f"c{k}", "check": text.strip()} for k, text in enumerate(step["acceptance"], 1)]
+        out.append({"title": step["title"].strip(), "kind": step.get("kind", "feature"),
+                    "needs_human": step.get("needs_human", False), "feature": feature,
+                    "evidence": f"step {i} of the feature '{feature[:80]}': {str(step.get('why') or '')[:200]}",
+                    "checks": checks, "size": step.get("size")})
+    return out
+
+
+def valid_step(step):
+    if not isinstance(step, dict) or not isinstance(step.get("title"), str) or not step["title"].strip():
+        return False
+    if step.get("kind", "feature") not in ("feature", "test", "refactor", "bug"):
+        return False
+    checks = step.get("acceptance")
+    return (isinstance(step.get("needs_human", False), bool)
+            and isinstance(checks, list) and 1 <= len(checks) <= 4
+            and all(isinstance(text, str) and text.strip() for text in checks))
 
 
 def plan(ctx, feature):
     """A fresh read-only planner splits the feature. Raises SystemExit when it gives no usable plan."""
     files = "\n".join(gitdiff.git(ctx.wt, "ls-files").splitlines()[:300])
-    brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files)
+    brief = L.BRIEFS["planner"].format(goal=ctx.goal, feature=feature, files=files, limit=ctx.a.max_steps)
     data, out = L.agent(ctx, ctx.agents["planner"][0], brief, ctx.wt, "plan")
     moved = L.after_agent(ctx)
     found = [] if moved else steps(data, feature, ctx.a.max_steps)
@@ -75,6 +93,9 @@ def run(root, cfg, a):
     feature = " ".join(a.feature).strip()
     if bool(feature) == bool(a.journey):
         print("aldente loop: pass a feature description or --journey TITLE", file=sys.stderr)
+        return 2
+    if not 1 <= a.max_steps <= 8:
+        print("aldente loop: --max-steps must be between 1 and 8", file=sys.stderr)
         return 2
     if a.journey:
         a.journey = journey.select(root, cfg, a.journey)

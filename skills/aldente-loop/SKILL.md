@@ -11,6 +11,8 @@ description: Build one whole feature without supervision. A planner splits it in
 
 Every step then goes through the afk machinery: builder, size and path limits, `aldente ci`, red-green for bug and feature steps, the QA agent on a web app, and independent review. The ledger and `aldente afk report` show every step.
 
+The planner must fit the whole feature into the step budget. A malformed step or an oversized plan stops the run before the first edit. The reviewer checks every acceptance criterion against the commit. A missing verdict leaves that review incomplete. A failed criterion goes back to the fixer.
+
 ## Rules
 
 - LP1 Start a loop only for a feature the person defined, with what done looks like. Write the outcomes into the argument: `aldente loop "Send invoices by email: a Send button on each draft, the sent date in the list, a failed send offers a retry"`. A goal with no observable outcome gets one A5 question first.

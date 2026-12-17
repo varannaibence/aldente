@@ -104,7 +104,7 @@ def agent(ctx, cmd, brief, cwd, role):
 
 
 def ci_check(ctx, proof="", label="ci"):
-    status, output = sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+    status, output = sh(TOOL + ["ci", "--base", ctx.kept_sha, "--proof", proof], ctx.wt)
     if ctx.evidence:
         sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
         ctx.evidence.check(label, sha, status, output)
@@ -177,18 +177,22 @@ def verify(ctx, cand, built):
 def review(ctx, cand, ci_out):
     """Returns (valid reviewer count, confirmed blocking findings). Every reviewer works in its own throwaway worktree."""
     patch = gitdiff.git(ctx.wt, "show", "--stat", "--patch", "HEAD")[-12000:]
+    brief = BRIEFS["reviewer"].format(title=cand.get("title"), contract=afk_proof.review_contract(cand), ci=ci_out[-1500:], patch=patch)
     valid, confirmed = 0, []
     for cmd in ctx.agents["reviewers"]:
         box = ws.detached(ctx.wt, "HEAD", ctx.scratch)
         try:
-            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box, "review")
+            data, _ = agent(ctx, cmd, brief, box, "review")
         finally:
             ws.drop(ctx.wt, box)
-        after_agent(ctx)
-        if data is None or not isinstance(data.get("findings"), list):
+        if after_agent(ctx) or data is None or not isinstance(data.get("findings"), list):
             continue
-        valid += 1
         confirmed += [f"{f.get('where')}: {f.get('problem')}" for f in data["findings"] if isinstance(f, dict) and f.get("severity") == "blocking" and afk_proof.reproduces(ctx, f)]
+        failures = afk_proof.acceptance_failures(cand, data)
+        if failures is None:
+            continue
+        confirmed.extend(failures)
+        valid += 1
     return valid, confirmed
 
 
@@ -234,9 +238,11 @@ def judged(ctx, cand, checks):
     if problems:
         return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
     valid, blocking = review(ctx, cand, ci_out)
+    if blocking:
+        return "Independent review found unmet checks or reproduced regressions. Fix them:\n" + "\n".join(blocking), True
     if not valid:
         return "no reviewer gave a verdict", False
-    return ("Independent review found reproducible problems. Fix them:\n" + "\n".join(blocking)) if blocking else None, True
+    return None, True
 
 
 def attempt(ctx, cand):
@@ -246,15 +252,19 @@ def attempt(ctx, cand):
     for _ in range(ctx.a.rounds + 1):
         if time.time() > ctx.deadline:
             break
-        built, failure = build_once(ctx, cand, feedback, checks)
-        if failure:
-            feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
-            continue
+        if ctx.head == ctx.kept_sha:
+            built, failure = build_once(ctx, cand, feedback, checks)
+            if failure:
+                feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
+                continue
         feedback, rejected = judged(ctx, cand, checks)
         if feedback is None:
             ctx.kept_sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
             why = str(built.get("summary") or cand.get("title")) + (f" ({ctx.qa['last']})" if ctx.qa else "")
             return "kept", why, ctx.kept_sha
+        if not rejected:
+            # Retry an incomplete assessment on the same commit, without paying a fixer to edit it.
+            continue
         gitdiff.git(ctx.wt, "reset", "-q", "--soft", ctx.kept_sha)
         ctx.head = ctx.kept_sha
     reset(ctx)
