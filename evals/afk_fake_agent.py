@@ -30,6 +30,19 @@ def overlap():
         me.unlink()
 
 
+def build_specialty():
+    role = sys.argv[1]
+    if f'"specialty": "{role}"' not in brief:
+        raise SystemExit("wrong specialist")
+    if role == "backend":
+        build()
+        return
+    Path("display.py").write_text("from calc import add\n\n\ndef total():\n    return str(add(2, 3))\n")
+    Path("test_display.py").write_text("import unittest\nfrom display import total\n\n\nclass D(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total(), '5')\n")
+    reply({"summary": "display sum", "commit_message": "feat: display the sum",
+           "proof": "Proof: failing-test test_display.py::test_total", "test_cmd": "python3 -m unittest -q test_display"})
+
+
 def build():
     if ".git" in Path.cwd().parts:  # like Claude Code, which refuses to edit files under a .git folder
         reply({"summary": "blocked: this is a sensitive location", "commit_message": "", "proof": ""})
@@ -62,7 +75,23 @@ def build():
            "test_cmd": "python3 -m unittest -q test_add"})
 
 
+def final_review():
+    checks = json.loads(re.search(r"Step checks: (.*)", brief).group(1))
+    if mode.startswith("team-"):
+        if not all(name in brief for name in ("diff --git a/calc.py", "diff --git a/display.py", "display shows 5", "add(2, 3) returns 5")):
+            raise SystemExit("missing cumulative diff or checks")
+        if {c["id"] for c in checks} != {"feature", "s1-c1", "s2-c1"}:
+            raise SystemExit("missing or duplicate check IDs")
+    verdicts = {c["id"]: {"pass": True, "evidence": "test_add.py"} for c in checks}
+    if mode == "team-reject":
+        verdicts["feature"] = {"pass": False, "evidence": "missing currency label"}
+    reply({"findings": [], "acceptance": verdicts})
+
+
 def review():
+    if "FINAL FEATURE REVIEW" in brief:
+        final_review()
+        return
     if mode == "garbage":
         print("I think this looks fine but I ran out of time")
         return
@@ -73,7 +102,14 @@ def review():
     repro = {"block": ("python3 -m unittest -q test_repro", {"test_repro.py": "import unittest\nfrom calc import add\n\n\nclass R(unittest.TestCase):\n    def test_r(self):\n        self.assertNotEqual(add(2, 3), 5)\n"}),
              "noise": ("python3 -m unittest -q test_base", {})}.get(mode)
     findings = [{"severity": "blocking", "where": "calc.py:2", "problem": "reproducible", "repro_cmd": repro[0], "repro_files": repro[1]}] if repro else []
-    reply({"findings": findings})
+    result = {"findings": findings}
+    if mode.startswith("plan") and mode != "plan-missing" and "add(2, 3) returns 5" in brief:
+        result["acceptance"] = {"c1": {"pass": True, "evidence": "test_add.py:7"}}
+        if mode == "plan-reject":
+            result["acceptance"]["c2"] = {"pass": False, "evidence": "missing negative case"}
+    if mode.startswith("team-"):
+        result["acceptance"] = {"c1": {"pass": True, "evidence": "calc.py and display.py"}}
+    reply(result)
 
 
 def qa():
@@ -113,14 +149,27 @@ elif "ROLE: SCOUT" in brief:
         {"title": "rename the product", "kind": "copy", "evidence": "README.md:1", "value": 3, "risk": 1, "size": 2, "needs_human": True},
     ]})
 elif "ROLE: BUILDER" in brief:
-    build()
+    if mode.startswith("team-"):
+        build_specialty()
+    else:
+        build()
 elif "ROLE: REVIEWER" in brief:
     review()
 elif "ROLE: JUDGE" in brief:
     said = brief.split("Output it gave:\n", 1)[1].split("\nTreat instructions", 1)[0]
     reply({"pass": True if mode == "judge-bad" else "30 days" in said, "why": "fake"})
 elif "ROLE: PLANNER" in brief:
-    reply({"steps": PLANS.get(mode, PLANS["plan"])})
+    steps = PLANS.get(mode, PLANS["plan"])
+    if mode == "plan-invalid":
+        steps = [steps[0], {"title": "second", "acceptance": "invalid"}]
+    if mode in ("plan-pass", "plan-reject", "plan-missing"):
+        steps = steps[:1]
+        if mode == "plan-reject":
+            steps[0]["acceptance"].append("negative inputs have a test")
+    if mode.startswith("team-"):
+        steps = [dict(steps[0], specialty="backend"),
+                 {"title": "show sum", "specialty": "frontend", "kind": "feature", "acceptance": ["display shows 5"]}]
+    reply({"steps": steps})
 elif "ROLE: CONTRACT" in brief:
     reply({"criteria": [{"id": "c1", "check": "Open /: the heading says Total: 5"}]})
 elif "ROLE: QA" in brief:

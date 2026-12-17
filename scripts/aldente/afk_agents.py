@@ -200,7 +200,8 @@ def fixer_for(agents, cwd, profile, evidence):
         working, broken = probe("fixer", cmds, cwd, profile, evidence)
         for message in broken:
             print(f"WARN skipping {message}", file=sys.stderr)
-        agents["fixer"] = working[0] if working else agents["builder"]
+        if working:
+            agents["fixer"] = working[0]
     return agents.get("fixer", agents["builder"])
 
 

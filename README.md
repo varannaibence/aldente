@@ -125,6 +125,30 @@ Set `builder`, `fixer`, `planner`, or `qa` under `[afk]` to a command or an orde
 
 Custom commands can use any provider or local model. They read the task from stdin or a `{prompt_file}` argument and return the JSON requested by the brief. Give the QA command a browser and a writable evidence directory. Use your account's measured cost and task pass rates to order commands for each role.
 
+### Assign feature work
+
+The planner labels each step `backend`, `frontend`, `integration` or `general`. The builder gets that specialty's checks. Steps run in order on one branch so the next writer sees the previous commit. To select different local commands per specialty, add the roles you use to `aldente.toml`:
+
+```toml
+[afk.specialists]
+backend = "codex exec --sandbox workspace-write -"
+frontend = ["claude -p --model sonnet", "codex exec --sandbox workspace-write -"]
+```
+
+The runner probes commands on first use and falls back to the regular builder. An explicit `--builder` overrides all specialties. Older plans default to `general`. The run's `assignment` events record each specialty and whether a specialist command was selected.
+
+### Review a planned feature
+
+For `aldente loop "<feature>"`, the planner must return the entire plan within `--max-steps` (1 to 8). Each step needs 1 to 4 observable checks. A custom reviewer must return `findings` and an `acceptance` entry for each supplied check ID, for example:
+
+```json
+{"findings": [], "acceptance": {"c1": {"pass": true, "evidence": "test_profile.py:42 verifies the saved name after reload"}}}
+```
+
+At least one complete review is required. A failed criterion from any complete review triggers correction within the retry budget. The runner validates the response structure. Use a named journey for behavior the runner can verify directly.
+
+After all steps pass, the loop reruns CI from the starting commit and repeats browser QA when configured. A fresh reviewer inspects the combined diff against the original request (ID `feature`) and all step checks (IDs such as `s1-c1` and `s2-c1`). A missing verdict gets one retry. A failed final check exits nonzero and parks the branch for inspection. Look for `Feature verified` and the matching SHA in the run's `feature` event before integrating.
+
 ### Run a named journey
 
 Add the command and its verification files to `aldente.toml`.

@@ -74,6 +74,7 @@ class Ctx:
     goal: str = ""
     lenses: list = field(default_factory=list)
     evidence: factory_run.Evidence | None = None
+    approved: bool = False
 
     def left(self):
         return max(1, min(self.a.timeout, self.deadline - time.time()))
@@ -103,8 +104,8 @@ def agent(ctx, cmd, brief, cwd, role):
     return (data if rc == 0 else None), out
 
 
-def ci_check(ctx, proof="", label="ci"):
-    status, output = sh(TOOL + ["ci", "--base", "HEAD", "--proof", proof], ctx.wt)
+def ci_check(ctx, proof="", label="ci", base=None):
+    status, output = sh(TOOL + ["ci", "--base", base or ctx.kept_sha, "--proof", proof], ctx.wt)
     if ctx.evidence:
         sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
         ctx.evidence.check(label, sha, status, output)
@@ -174,21 +175,22 @@ def verify(ctx, cand, built):
     return afk_proof.redgreen(ctx, cand, built, [p for _, p in rows])
 
 
-def review(ctx, cand, ci_out):
-    """Returns (valid reviewer count, confirmed blocking findings). Every reviewer works in its own throwaway worktree."""
-    patch = gitdiff.git(ctx.wt, "show", "--stat", "--patch", "HEAD")[-12000:]
+def review(ctx, cand, ci_out, base=None):
+    brief = afk_proof.review_brief(ctx, BRIEFS["reviewer"], cand, ci_out, base)
     valid, confirmed = 0, []
     for cmd in ctx.agents["reviewers"]:
         box = ws.detached(ctx.wt, "HEAD", ctx.scratch)
         try:
-            data, _ = agent(ctx, cmd, BRIEFS["reviewer"].format(title=cand.get("title"), ci=ci_out[-1500:], patch=patch), box, "review")
+            data, _ = agent(ctx, cmd, brief, box, "final-review" if base else "review")
         finally:
             ws.drop(ctx.wt, box)
-        after_agent(ctx)
-        if data is None or not isinstance(data.get("findings"), list):
+        if after_agent(ctx) or data is None or not isinstance(data.get("findings"), list):
             continue
-        valid += 1
-        confirmed += [f"{f.get('where')}: {f.get('problem')}" for f in data["findings"] if isinstance(f, dict) and f.get("severity") == "blocking" and afk_proof.reproduces(ctx, f)]
+        confirmed.extend(afk_proof.regressions(ctx, data, base or "HEAD~1"))
+        failures = afk_proof.acceptance_failures(cand, data)
+        if failures is not None:
+            confirmed.extend(failures)
+            valid += 1
     return valid, confirmed
 
 
@@ -234,9 +236,19 @@ def judged(ctx, cand, checks):
     if problems:
         return "Independent QA in the running app found problems. Fix them:\n" + "\n".join(problems), verdict
     valid, blocking = review(ctx, cand, ci_out)
+    if blocking:
+        return "Independent review found unmet checks or reproduced regressions. Fix them:\n" + "\n".join(blocking), True
     if not valid:
         return "no reviewer gave a verdict", False
-    return ("Independent review found reproducible problems. Fix them:\n" + "\n".join(blocking)) if blocking else None, True
+    return None, True
+
+
+def assess_commit(ctx, cand, checks):
+    """Retry an incomplete assessment once on the same commit, outside the fix budget."""
+    feedback, verdict = judged(ctx, cand, checks)
+    if not verdict and time.time() < ctx.deadline:
+        return judged(ctx, cand, checks)
+    return feedback, verdict
 
 
 def attempt(ctx, cand):
@@ -250,11 +262,13 @@ def attempt(ctx, cand):
         if failure:
             feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
             continue
-        feedback, rejected = judged(ctx, cand, checks)
+        feedback, rejected = assess_commit(ctx, cand, checks)
         if feedback is None:
             ctx.kept_sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
             why = str(built.get("summary") or cand.get("title")) + (f" ({ctx.qa['last']})" if ctx.qa else "")
             return "kept", why, ctx.kept_sha
+        if not rejected:
+            break
         gitdiff.git(ctx.wt, "reset", "-q", "--soft", ctx.kept_sha)
         ctx.head = ctx.kept_sha
     reset(ctx)
@@ -381,4 +395,5 @@ def finish(ctx):
     gitdiff.git(ctx.root, "worktree", "prune", check=False)
     print(f"aldente afk: branch {ctx.branch} (never pushed).")
     afk.report(ctx.root)
-    print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")
+    if not getattr(ctx.a, "feature", None) or ctx.approved:
+        print(f"take it: git merge --ff-only {ctx.branch}    drop it: git branch -D {ctx.branch}")
