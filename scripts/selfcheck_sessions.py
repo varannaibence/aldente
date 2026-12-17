@@ -98,6 +98,21 @@ def check_committed_ci(fail):
         fail("E10", "a commit that fails full CI should be rejected before review even when the base passed")
 
 
+def check_review_budget(fail):
+    import afk_loop
+    import time
+
+    root, commits = repo([("base", {"app.py": "x = 1\n"})])
+    ctx = SimpleNamespace(wt=root, head=commits[0], kept_sha=commits[0], qa={},
+                          deadline=time.time() + 60, a=SimpleNamespace(rounds=1))
+    verdicts = [("incomplete", False), ("missing validation", True), (None, True)]
+    with patch.object(afk_loop, "judged", side_effect=verdicts), patch.object(
+            afk_loop, "build_once", return_value=({}, None)) as build:
+        status, _, _ = afk_loop.attempt(ctx, {"title": "validate input"})
+    if status != "kept" or build.call_count != 2 or build.call_args.args[2] != "missing validation":
+        fail("E10", "an incomplete review used the only fix round")
+
+
 def check_all(fail):
-    for check in (check_session_start, check_session_config, check_context, check_owner_journeys, check_committed_ci):
+    for check in (check_session_start, check_session_config, check_context, check_owner_journeys, check_committed_ci, check_review_budget):
         check(fail)

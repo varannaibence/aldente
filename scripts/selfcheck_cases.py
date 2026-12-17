@@ -231,8 +231,7 @@ def check_plans(fail, tool):
     for mode, commits, want in cases:
         r, g, _ = afk_fixture(mode)
         env = dict(os.environ, FAKE_MODE=mode, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
-        extra = {"plan-limit": ["--max-steps", "1"], "plan-missing": ["--rounds", "1"]}
-        args = tool + extra.get(mode, [])
+        args = tool + (["--max-steps", "1"] if mode == "plan-limit" else [])
         out = subprocess.run(args, cwd=r, capture_output=True, text=True, env=env, timeout=600)
         got = int(g("rev-list", "--count", "main..loop/make-add-work").stdout.strip() or -1)
         ledger = "".join(p.read_text() for p in (r / ".git" / "aldente" / "afk").glob("*.jsonl"))

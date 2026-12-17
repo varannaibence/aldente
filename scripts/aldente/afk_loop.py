@@ -245,6 +245,14 @@ def judged(ctx, cand, checks):
     return None, True
 
 
+def assess_commit(ctx, cand, checks):
+    """Retry an incomplete assessment once on the same commit, outside the fix budget."""
+    feedback, verdict = judged(ctx, cand, checks)
+    if not verdict and time.time() < ctx.deadline:
+        return judged(ctx, cand, checks)
+    return feedback, verdict
+
+
 def attempt(ctx, cand):
     """Build, verify, commit, QA, review, with fix rounds. Returns (status, why, sha)."""
     feedback, rejected = "", False
@@ -252,19 +260,17 @@ def attempt(ctx, cand):
     for _ in range(ctx.a.rounds + 1):
         if time.time() > ctx.deadline:
             break
-        if ctx.head == ctx.kept_sha:
-            built, failure = build_once(ctx, cand, feedback, checks)
-            if failure:
-                feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
-                continue
-        feedback, rejected = judged(ctx, cand, checks)
+        built, failure = build_once(ctx, cand, feedback, checks)
+        if failure:
+            feedback, rejected = "Previous attempt failed. Fix the cause, not the check:\n" + failure, False
+            continue
+        feedback, rejected = assess_commit(ctx, cand, checks)
         if feedback is None:
             ctx.kept_sha = gitdiff.git(ctx.wt, "rev-parse", "HEAD").strip()
             why = str(built.get("summary") or cand.get("title")) + (f" ({ctx.qa['last']})" if ctx.qa else "")
             return "kept", why, ctx.kept_sha
         if not rejected:
-            # Retry an incomplete assessment on the same commit, without paying a fixer to edit it.
-            continue
+            break
         gitdiff.git(ctx.wt, "reset", "-q", "--soft", ctx.kept_sha)
         ctx.head = ctx.kept_sha
     reset(ctx)
