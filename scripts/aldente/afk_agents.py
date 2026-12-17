@@ -27,12 +27,22 @@ RUNNERS = [
     ["gradle", "test"], ["./gradlew", "test"], ["dotnet", "test"], ["bundle", "exec", "rspec"], ["rspec"], ["vendor/bin/phpunit"],
 ]
 PROBE = 'ROLE: PING\nReply with exactly this and nothing else:\n```json\n{"ok": true}\n```'
+CLAUDE = "claude -p --output-format json"
+CLAUDE_WRITE = f"{CLAUDE} --permission-mode acceptEdits"
+CLAUDE_READ = f"{CLAUDE} --permission-mode plan"
+CODEX_READ = "codex exec --sandbox read-only -"
+CODEX_WRITE = "codex exec --sandbox workspace-write"
 CANDIDATES = {
-    "builder": ["claude -p --permission-mode acceptEdits", "codex exec --sandbox workspace-write -"],
-    "scouts": ["claude -p --permission-mode plan", "codex exec --sandbox read-only -"],
-    "reviewers": ["codex exec --sandbox read-only -", 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"', "claude -p --permission-mode plan"],
-    "qa": ['claude -p --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read --disallowedTools Edit Write MultiEdit NotebookEdit'],
+    "builder": [f"{CLAUDE_WRITE} --model sonnet --effort medium", f"{CODEX_WRITE} -"],
+    "fixer": [f"{CLAUDE_WRITE} --model opus --effort medium", f"{CODEX_WRITE} -c 'model_reasoning_effort=\"high\"' -"],
+    "scouts": [f"{CLAUDE_READ} --model sonnet --effort medium", CODEX_READ],
+    "planner": [f"{CLAUDE_READ} --model opus --effort medium", CODEX_READ],
+    "reviewers": [CODEX_READ, 'gemini --skip-trust --approval-mode plan -p "$(cat {prompt_file})"',
+                  f"{CLAUDE_READ} --model opus --effort high"],
+    "qa": [f'{CLAUDE} --model sonnet --effort medium --allowedTools "Bash(npx -y @playwright/cli@0.1.25:*)" Read'
+           ' --disallowedTools Edit Write MultiEdit NotebookEdit'],
 }
+ROLE_FLAGS = {"scouts": "scout", "reviewers": "reviewer"}
 
 
 def confine(read_deny=(), write_deny=(), write_allow=()):
@@ -84,7 +94,31 @@ def execute(request, usage=None):
         if p and p.poll() is None:  # interrupted: the agent must not outlive the run
             os.killpg(p.pid, signal.SIGKILL)
         os.unlink(f.name)
+    out, rc = claude_result(out, rc, usage)
     return parse(out), "\n".join(part for part in (out, err) if part), rc
+
+
+def claude_result(out, rc, usage):
+    """Decode Claude Code's JSON envelope for built-in and configured commands."""
+    try:
+        result = json.loads(out)
+    except ValueError:
+        return out, rc
+    if not isinstance(result, dict) or result.get("type") != "result" or type(result.get("is_error")) is not bool:
+        return out, rc
+    if usage and not usage.exists():
+        tokens = result.get("usage")
+        models = result.get("modelUsage")
+        usage.write_text(json.dumps({
+            "input_tokens": tokens.get("input_tokens") if isinstance(tokens, dict) else None,
+            "output_tokens": tokens.get("output_tokens") if isinstance(tokens, dict) else None,
+            "cost_usd": result.get("total_cost_usd"),
+            "model_ids": sorted(models) if isinstance(models, dict) else None,
+        }))
+    text = result.get("result")
+    if not isinstance(text, str):
+        return out, rc or 1
+    return text, rc or int(result["is_error"])
 
 
 def parse(out):
@@ -107,50 +141,89 @@ def invoke(evidence, role, request):
 
 
 def works(cmd, cwd, profile=None, evidence=None, role="agent"):
-    """True when the agent answers the ping. A stray reply gets one more try, since one miss must not stop a run;
-    a timeout does not, since a CLI that hangs will hang again."""
+    """A stray reply gets one more try. A failing command moves selection to the next candidate."""
     for _ in range(2):
         data, out, rc = invoke(evidence, f"probe:{role}", Request(cmd, PROBE, cwd, 60, profile))
-        if rc == 124 or (rc == 0 and (data or {}).get("ok") is True):
+        if rc or (data or {}).get("ok") is True:
             break
     lines = [l.strip() for l in (out or "").splitlines() if l.strip()]
     errors = [l for l in lines if "rror" in l or "not logged" in l.lower() or "killed after" in l]
     return rc == 0 and (data or {}).get("ok") is True, (errors[:1] or lines[-1:] or ["no output"])
 
 
+def command_list(value):
+    return [value] if isinstance(value, str) else value or []
+
+
+def configured_commands(role, args, conf):
+    return command_list(getattr(args, ROLE_FLAGS.get(role, role), None) or conf.get(role))
+
+
+def installed_commands(role):
+    return [cmd for cmd in CANDIDATES[role] if shutil.which(shlex.split(cmd)[0])]
+
+
 def _wanted(cfg, a, qa_on):
     """Agent commands per role: flags win, then [afk] in aldente.toml, then the installed defaults."""
     conf = cfg.get("afk") or {}
-    builder, qa = a.builder or conf.get("builder"), getattr(a, "qa", None) or conf.get("qa")
-    installed = {role: [c for c in cmds if shutil.which(shlex.split(c)[0])] for role, cmds in CANDIDATES.items()}
-    wanted = {
-        "builder": [builder] if builder else installed["builder"][:1],
-        "scouts": a.scout or conf.get("scouts") or installed["scouts"][:1],
-        "reviewers": a.reviewer or conf.get("reviewers") or installed["reviewers"],
-    }
-    if getattr(a, "journey", None):
-        del wanted["scouts"]
-    return dict(wanted, qa=[qa] if qa else installed["qa"]) if qa_on else wanted
+    roles = ["builder", "reviewers"]
+    if not getattr(a, "journey", None):
+        roles.append("planner" if hasattr(a, "planner") else "scouts")
+    if qa_on:
+        roles.append("qa")
+    wanted = {role: configured_commands(role, a, conf) for role in roles}
+    if "planner" in wanted and not wanted["planner"]:
+        wanted["planner"] = command_list(conf.get("scouts"))
+    fixer = configured_commands("fixer", a, conf)
+    if fixer or not wanted["builder"]:
+        wanted["fixer"] = fixer
+    return {role: cmds or installed_commands(role) for role, cmds in wanted.items()}
+
+
+def probe(role, cmds, cwd, profile, evidence):
+    working, broken = [], []
+    for cmd in cmds:
+        good, tail = works(cmd, cwd, profile, evidence, role)
+        if good:
+            working.append(cmd)
+            if role not in {"scouts", "reviewers"}:
+                break
+        else:
+            broken.append(f"{role} `{cmd}`: {tail[0][:160]}")
+    return working, broken
+
+
+def fixer_for(agents, cwd, profile, evidence):
+    """Check availability on the first correction and reuse the result for the run."""
+    if "fixer_candidates" in agents:
+        cmds = agents.pop("fixer_candidates")
+        working, broken = probe("fixer", cmds, cwd, profile, evidence)
+        for message in broken:
+            print(f"WARN skipping {message}", file=sys.stderr)
+        agents["fixer"] = working[0] if working else agents["builder"]
+    return agents.get("fixer", agents["builder"])
 
 
 def choose(wanted, cwd, profile=None, evidence=None):
     """Pick agents and prove each answers before any branch exists. Raises SystemExit with the reason."""
     chosen, broken = {}, []
     for role, cmds in wanted.items():
-        chosen[role] = []
-        for c in cmds:
-            good, tail = works(c, cwd, profile, evidence, role)
-            if good:
-                chosen[role].append(c)
-            else:
-                broken.append(f"{role} `{c}`: {tail[0][:160]}")
+        if role == "fixer":
+            continue
+        chosen[role], errors = probe(role, cmds, cwd, profile, evidence)
+        broken.extend(errors)
     missing = [r for r, cmds in chosen.items() if not cmds]
     if missing:
         detail = "\n  " + "\n  ".join(broken) if broken else ""
         raise SystemExit("aldente afk: no working " + ", ".join(missing) + ". Set their commands in [afk] or log in to the selected CLI." + detail)
     for b in broken:
         print(f"WARN skipping {b}", file=sys.stderr)
-    return dict(chosen, builder=chosen["builder"][0], **({"qa": chosen["qa"][0]} if "qa" in chosen else {}))
+    chosen["builder"] = chosen["builder"][0]
+    if "qa" in chosen:
+        chosen["qa"] = chosen["qa"][0]
+    if wanted.get("fixer"):
+        chosen["fixer_candidates"] = wanted["fixer"]
+    return chosen
 
 
 def _command_prefix(configured):

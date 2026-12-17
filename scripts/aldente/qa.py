@@ -302,14 +302,15 @@ def _run_once(root, cfg, a, briefs):
         print("aldente qa run: needs [qa] url (and serve) in aldente.toml and at least one scenario (`aldente qa new <title>`)")
         return 2
     profile = ag.confine(read_deny=[store(root, cfg)], write_deny=[root])
-    agent = a.qa or (cfg.get("afk") or {}).get("qa") or ag.CANDIDATES["qa"][0]
-    good, tail = ag.works(agent, root, profile)
-    if not good:
-        print(f"aldente qa run: the QA agent `{agent}` does not answer: {tail[0][:160]}")
+    commands = ag.configured_commands("qa", a, cfg.get("afk") or {}) or ag.installed_commands("qa")
+    working, broken = ag.probe("qa", commands, root, profile, evidence=None)
+    if not working:
+        detail = "\n  " + "\n  ".join(broken) if broken else ""
+        print("aldente qa run: no working QA command. Set [afk].qa or use --qa." + detail)
         return 1
     deadline = time.time() + a.timeout
     ask = lambda cmd, text, cwd, prof=None: ag.call(cmd, text, cwd, max(1, deadline - time.time()), prof)[:2]
-    ctx = SimpleNamespace(cfg=cfg, agents={"qa": agent}, profiles={"qa": profile}, qa={"scenarios": scens}, ask=ask)
+    ctx = SimpleNamespace(cfg=cfg, agents={"qa": working[0]}, profiles={"qa": profile}, qa={"scenarios": scens}, ask=ask)
     box = Path(tempfile.mkdtemp(prefix="aldente-qa-")).resolve()
     try:
         with sealed(store(root, cfg)):

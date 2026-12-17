@@ -5,31 +5,30 @@ description: Split work across agents, staff each piece for its check, write sel
 
 # aldente-team
 
-The lead (you) plans, integrates and runs the checks. Workers each do one piece. Quality comes from the check every piece must pass, so most pieces can run on a cheaper model.
+The lead plans, integrates and runs the checks. Delegate a piece when the worker's cost and the lead's verification cost are lower than doing it directly, or when the piece needs an independent verdict.
 
-| Piece | Model (alias) | Effort |
+| Piece | Starting capability (Claude examples) | Effort |
 |---|---|---|
-| read, search, list call sites, summarize logs or a module into `file:line` facts | Haiku 5.5 (`haiku`) | low |
-| mechanical edits a codemod, test or type check verifies | Haiku 5.5 (`haiku`), Sonnet 5.5 if it fails once | low |
-| a build step with a written spec and tests, scouting, QA in a running app, one review lens | Sonnet 5.5 (`sonnet`) | medium |
-| splitting the work, design and API choices, root-cause debugging, the last review before merge (nonna), arena judging | Opus 5.5 (`opus`) | medium, high for the last review |
-| a piece Opus failed twice, or hours on one hard problem | Fable 5.2 (`fable`) | high |
+| bounded fact gathering with verifiable `file:line` citations, or a mechanical edit a codemod or test can verify | lightweight (`haiku`) | host default |
+| a build step with acceptance checks, open-ended scouting, browser QA, one review lens | general coding (`sonnet`) | medium |
+| splitting work, design and API choices, root-cause debugging, arena judging | advanced reasoning (`opus`) | medium |
+| final independent review | different model family if available, otherwise a fresh advanced reasoning model | high |
 
-Prices per million input and output tokens (Anthropic API, November 2026): Haiku 5.5 $0.10 and $0.50, Sonnet 5.5 $2 and $10, Opus 5.5 $4 and $20, Fable 5.2 $8 and $40.
+Use the models and effort levels the host exposes. Compare total cost per accepted piece using the account's billing or reported usage.
 
 ## Rules
 
 - TM1 Split before you spawn. List the pieces with their files, what each needs from the others, and its check. Pieces with no shared files and no result needed from each other run at once; the rest run in order (LP2).
 - TM2 One integrator. Only the lead merges results, commits and runs `aldente ci`. Workers never edit the same files, never commit to the shared branch, and each writer works in its own worktree; readers work read-only.
 - TM3 A worker brief stands alone: the goal, the exact files or area, the acceptance check, the commands to run, what not to touch, and the return shape (fixed sections or a JSON block). Never "as discussed" or the parent transcript.
-- TM4 Staff each piece from the table above. The question is what a wrong answer costs and how much judgment the piece needs, never habit or "use the best model for safety".
-- TM5 A piece counts only after its check passes, run by the lead: `aldente ci`, its test, the codemod's verify step, a schema check on the returned JSON. A piece with no runnable check goes to Opus or stays with the lead.
-- TM6 Lower the effort before the model: try Opus at low or medium effort before handing a judgment piece to Sonnet. After a failed check move the piece one row up the table, once; a second failure comes back to the lead with both outputs.
+- TM4 Staff each piece from the table. Start cheaper when a deterministic check covers the risk. Keep ambiguous or hard-to-verify decisions with the lead or a stronger model. Use project measurements to override the starting model when they cover the same kind of task and checks.
+- TM5 A piece counts only after its check passes, run by the lead: `aldente ci`, its test, the codemod's verify step, a schema check on the returned JSON. A piece with no runnable check goes to a stronger model or stays with the lead.
+- TM6 After a substantive check fails, hand the stronger model the failing evidence and the smallest relevant context. If it also fails, return the two results to the lead. Fix tooling or access failures at their source.
 - TM7 Fan out reading, not deciding. Many cheap readers may each return facts from one module; one agent decides from all of them.
 - TM8 Run no more writers than there are disjoint file sets, and at most 6 agents at once. Readers may fan out wider. More agents than pieces only costs tokens.
-- TM9 The reviewer comes from another model family than the builder when the host offers one, else a fresh Opus with no author context (W1).
-- TM10 Judge cost per kept change, not per call: a cheap worker that needs three tries costs more than one Sonnet pass. Move a role to a cheaper model only after its kept count holds on real runs (`aldente afk report`).
-- TM11 Unattended runs take their staffing from `[afk]` in `aldente.toml`, which stays human-only: propose the lines, for example `scouts = ["claude -p --model sonnet --permission-mode plan"]`, and let the person paste them.
+- TM9 Use a reviewer from a different model family when the host offers one. Otherwise, use a fresh advanced reasoning model with no author context (W1).
+- TM10 Compare the same tasks and starting commits with the same checks. Include probes, failed attempts, reviews and QA in the cost. Use a cheaper model only when the baseline's passing tasks still pass and cost per kept change drops. Record the provider's model ID and effort for each run.
+- TM11 For `aldente afk run` and `aldente loop`, the built-in commands implement role defaults. CLI flags and `[afk]` commands override them. Read the run's `events.jsonl` for results and reported costs.
 - TM12 Record the staffing in the reply or PR body, one row per piece: piece, model, effort, check, result.
 
 ## Handoff to a person
