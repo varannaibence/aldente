@@ -197,12 +197,26 @@ def check_feature_loop(fail):
     tool = [sys.executable, str(PACK / "scripts" / "aldente"), "loop", "make add work", "--planner", fake, "--builder", fake, "--reviewer", fake, "--rounds", "0", "--hours", "0.2"]
     check_committed_diff(fail)
     check_plans(fail, tool)
+    check_team(fail, fake)
     r, g, _ = afk_fixture("plan")
     (r / ".git" / "aldente" / "afk").mkdir(parents=True, exist_ok=True)
     (r / ".git" / "aldente" / "afk" / "loop-make-add-work.lock").write_text("1")
     out = subprocess.run(tool, cwd=r, capture_output=True, text=True, env=dict(os.environ, FAKE_MODE="plan"), timeout=600)
     if out.returncode == 0 or "another run holds" not in out.stdout + out.stderr:
         fail("E6", f"a second loop on the same feature was not refused: {out.stderr[-200:]}")
+
+
+def check_team(fail, fake):
+    import os
+    root, git, _ = afk_fixture("team-pass")
+    with (root / "aldente.toml").open("a") as out:
+        out.write(f'\n[afk]\nbuilder = "{fake} general"\n[afk.specialists]\nbackend = "{fake} backend"\nfrontend = "{fake} frontend"\n')
+    git("commit", "-qam", "configure team")
+    args = [sys.executable, str(PACK / "scripts" / "aldente"), "loop", "show sum", "--planner", fake, "--reviewer", fake, "--rounds", "0"]
+    env = dict(os.environ, FAKE_MODE="team-pass", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+    result = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True, timeout=600)
+    if result.returncode or git("rev-list", "--count", "main..loop/show-sum").stdout.strip() != "2":
+        fail("E6", f"specialist routing failed: {result.stdout[-600:]} {result.stderr[-300:]}")
 
 
 def check_committed_diff(fail):

@@ -5,9 +5,17 @@ done early, and it stops at the first step it cannot keep, because the later ste
 import sys
 import time
 
+import afk_agents as ag
 import afk_loop as L
 import gitdiff
 import journey
+
+SPECIALTIES = {
+    "backend": "Check permissions, input validation, persistence and error responses.",
+    "frontend": "Check accessibility, loading, empty and error states, and retry behavior.",
+    "integration": "Exercise the real entry point and verify both sides of the shared contract.",
+    "general": "Follow the existing module boundaries and verify the requested behavior.",
+}
 
 ARGS = [
     ("feature", {"nargs": "*", "help": "what to build, in the person's words"}),
@@ -39,9 +47,10 @@ def steps(data, feature, limit):
     out = []
     for i, step in enumerate(raw, 1):
         if not valid_step(step):
-            raise SystemExit(f"invalid step {i}: check title, kind, needs_human and 1-4 acceptance checks")
+            raise SystemExit(f"invalid step {i}: check title, specialty, kind, needs_human and 1-4 acceptance checks")
         checks = [{"id": f"c{k}", "check": text.strip()} for k, text in enumerate(step["acceptance"], 1)]
-        out.append({"title": step["title"].strip(), "kind": step.get("kind", "feature"),
+        specialty = step.get("specialty", "general")
+        out.append({"specialty": specialty, "focus": SPECIALTIES[specialty], "title": step["title"].strip(), "kind": step.get("kind", "feature"),
                     "needs_human": step.get("needs_human", False), "feature": feature,
                     "evidence": f"step {i} of the feature '{feature[:80]}': {str(step.get('why') or '')[:200]}",
                     "checks": checks, "size": step.get("size")})
@@ -52,6 +61,8 @@ def valid_step(step):
     if not isinstance(step, dict) or not isinstance(step.get("title"), str) or not step["title"].strip():
         return False
     if step.get("kind", "feature") not in ("feature", "test", "refactor", "bug"):
+        return False
+    if step.get("specialty", "general") not in tuple(SPECIALTIES):
         return False
     checks = step.get("acceptance")
     return (isinstance(step.get("needs_human", False), bool)
@@ -71,6 +82,38 @@ def plan(ctx, feature):
     return found
 
 
+def assign(ctx, step):
+    """Select a trusted command only when a planned step needs its specialty."""
+    role = step["specialty"]
+    configured = (ctx.cfg.get("afk") or {}).get("specialists", {})
+    if not isinstance(configured, dict):
+        raise SystemExit("use an [afk.specialists] table")
+    commands = [] if ctx.a.builder else ag.command_list(configured.get(role))
+    cache = ctx.agents.setdefault("specialists", {})
+    if commands and role not in cache:
+        if not isinstance(commands, list) or not all(isinstance(c, str) and c.strip() for c in commands):
+            raise SystemExit(f"invalid command list for [afk.specialists] {role}")
+        working, errors = ag.probe(role, commands, ctx.root, ctx.profiles["readonly"], ctx.evidence)
+        if moved := L.after_agent(ctx):
+            raise SystemExit(moved)
+        for error in errors:
+            print(f"WARN skipping {error}", file=sys.stderr)
+        cache[role] = working[0] if working else None
+    ctx.evidence.event("assignment", title=step["title"], specialty=role, specialist=bool(cache.get(role)))
+    return cache.get(role) or ctx.agents["builder"]
+
+
+def build_step(ctx, step):
+    if ctx.a.journey:
+        return L.tried(ctx, step)
+    default = ctx.agents["builder"]
+    ctx.agents["builder"] = assign(ctx, step)
+    try:
+        return L.tried(ctx, step)
+    finally:
+        ctx.agents["builder"] = default
+
+
 def body(ctx, log, feature):
     if L.prepare(ctx, log):
         return 1
@@ -80,7 +123,7 @@ def body(ctx, log, feature):
         if step["needs_human"] or time.time() > ctx.deadline:
             status, why, sha = "parked", "needs a human decision (A5)" if step["needs_human"] else "out of time", "-"
         else:
-            status, why, sha = L.tried(ctx, step)
+            status, why, sha = build_step(ctx, step)
         log(status, f"{ctx.branch}: {step['title']}", why, sha)
         if status != "kept":
             for rest in todo[i + 1:]:

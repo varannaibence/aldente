@@ -30,6 +30,19 @@ def overlap():
         me.unlink()
 
 
+def build_specialty():
+    role = sys.argv[1]
+    if f'"specialty": "{role}"' not in brief:
+        raise SystemExit("wrong specialist")
+    if role == "backend":
+        build()
+        return
+    Path("display.py").write_text("from calc import add\n\n\ndef total():\n    return str(add(2, 3))\n")
+    Path("test_display.py").write_text("import unittest\nfrom display import total\n\n\nclass D(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total(), '5')\n")
+    reply({"summary": "display sum", "commit_message": "feat: display the sum",
+           "proof": "Proof: failing-test test_display.py::test_total", "test_cmd": "python3 -m unittest -q test_display"})
+
+
 def build():
     if ".git" in Path.cwd().parts:  # like Claude Code, which refuses to edit files under a .git folder
         reply({"summary": "blocked: this is a sensitive location", "commit_message": "", "proof": ""})
@@ -78,6 +91,8 @@ def review():
         result["acceptance"] = {"c1": {"pass": True, "evidence": "test_add.py:7"}}
         if mode == "plan-reject":
             result["acceptance"]["c2"] = {"pass": False, "evidence": "missing negative case"}
+    if mode.startswith("team-"):
+        result["acceptance"] = {"c1": {"pass": True, "evidence": "calc.py and display.py"}}
     reply(result)
 
 
@@ -118,7 +133,10 @@ elif "ROLE: SCOUT" in brief:
         {"title": "rename the product", "kind": "copy", "evidence": "README.md:1", "value": 3, "risk": 1, "size": 2, "needs_human": True},
     ]})
 elif "ROLE: BUILDER" in brief:
-    build()
+    if mode.startswith("team-"):
+        build_specialty()
+    else:
+        build()
 elif "ROLE: REVIEWER" in brief:
     review()
 elif "ROLE: JUDGE" in brief:
@@ -132,6 +150,9 @@ elif "ROLE: PLANNER" in brief:
         steps = steps[:1]
         if mode == "plan-reject":
             steps[0]["acceptance"].append("negative inputs have a test")
+    if mode.startswith("team-"):
+        steps = [dict(steps[0], specialty="backend"),
+                 {"title": "show sum", "specialty": "frontend", "kind": "feature", "acceptance": ["display shows 5"]}]
     reply({"steps": steps})
 elif "ROLE: CONTRACT" in brief:
     reply({"criteria": [{"id": "c1", "check": "Open /: the heading says Total: 5"}]})
